@@ -72,7 +72,7 @@ const delOne = (name, key) => store(name, 'readwrite', (s) => s.delete(key));
 /* ---------- ملفات الأطباء والحالة ---------- */
 let profiles = [];
 let currentProfileId = localStorage.getItem('clinicCurrentProfileId') || '';
-let enteredProfileId = sessionStorage.getItem('clinicEnteredProfileId') || '';
+let enteredProfileId = localStorage.getItem('clinicEnteredProfileId') || sessionStorage.getItem('clinicEnteredProfileId') || '';
 let pendingRecoveryProfileId = '';
 let claimProfileId = '';
 let patients = [];
@@ -156,6 +156,7 @@ async function ensureProfiles() {
   else localStorage.removeItem('clinicCurrentProfileId');
   if (!profiles.some((p) => p.id === enteredProfileId)) {
     enteredProfileId = '';
+    localStorage.removeItem('clinicEnteredProfileId');
     sessionStorage.removeItem('clinicEnteredProfileId');
   }
 }
@@ -269,7 +270,8 @@ async function switchProfile(id) {
   if (id === currentProfileId) return;
   currentProfileId = id;
   enteredProfileId = id;
-  sessionStorage.setItem('clinicEnteredProfileId', id);
+  localStorage.setItem('clinicEnteredProfileId', id);
+  sessionStorage.removeItem('clinicEnteredProfileId');
   localStorage.setItem('clinicCurrentProfileId', id);
   currentPatientId = null;
   driveCtx = null;
@@ -390,7 +392,8 @@ function renderAuthGate() {
 async function enterProfile(id) {
   currentProfileId = id;
   enteredProfileId = id;
-  sessionStorage.setItem('clinicEnteredProfileId', id);
+  localStorage.setItem('clinicEnteredProfileId', id);
+  sessionStorage.removeItem('clinicEnteredProfileId');
   localStorage.setItem('clinicCurrentProfileId', id);
   currentPatientId = null;
   driveCtx = null;
@@ -478,14 +481,16 @@ async function resetPassword(e) {
 }
 async function newProfile() {
   enteredProfileId = '';
-  sessionStorage.removeItem('clinicEnteredProfileId');
+  localStorage.removeItem('clinicEnteredProfileId');
+    sessionStorage.removeItem('clinicEnteredProfileId');
   renderAuthGate();
   showAuthForm('signup');
   $('cancelAuthBtn').hidden = false;
 }
 async function exitAccount() {
   enteredProfileId = '';
-  sessionStorage.removeItem('clinicEnteredProfileId');
+  localStorage.removeItem('clinicEnteredProfileId');
+    sessionStorage.removeItem('clinicEnteredProfileId');
   clearToken();
   driveCtx = null;
   renderAuthGate();

@@ -657,16 +657,20 @@ function defaultProfile() {
 }
 
 function loadTokenForProfile() {
-  accessToken = sessionStorage.getItem('clinicAccessToken:' + currentProfileId) || '';
-  tokenExpiry = Number(sessionStorage.getItem('clinicTokenExpiry:' + currentProfileId) || 0);
+  accessToken = localStorage.getItem('clinicAccessToken:' + currentProfileId) || sessionStorage.getItem('clinicAccessToken:' + currentProfileId) || '';
+  tokenExpiry = Number(localStorage.getItem('clinicTokenExpiry:' + currentProfileId) || sessionStorage.getItem('clinicTokenExpiry:' + currentProfileId) || 0);
   if (!tokenValid()) { accessToken = ''; tokenExpiry = 0; }
 }
 function saveToken() {
+  localStorage.setItem('clinicAccessToken:' + currentProfileId, accessToken);
+  localStorage.setItem('clinicTokenExpiry:' + currentProfileId, String(tokenExpiry));
   sessionStorage.setItem('clinicAccessToken:' + currentProfileId, accessToken);
   sessionStorage.setItem('clinicTokenExpiry:' + currentProfileId, String(tokenExpiry));
 }
 function clearToken() {
   accessToken = ''; tokenExpiry = 0;
+  localStorage.removeItem('clinicAccessToken:' + currentProfileId);
+  localStorage.removeItem('clinicTokenExpiry:' + currentProfileId);
   sessionStorage.removeItem('clinicAccessToken:' + currentProfileId);
   sessionStorage.removeItem('clinicTokenExpiry:' + currentProfileId);
 }
@@ -1185,7 +1189,6 @@ async function exitAccount() {
   enteredProfileId = '';
   localStorage.removeItem('clinicEnteredProfileId');
     sessionStorage.removeItem('clinicEnteredProfileId');
-  clearToken();
   driveCtx = null;
   renderAuthGate();
   showAuthForm(profiles.length ? 'login' : 'signup');
@@ -2446,7 +2449,7 @@ function requestLogin() {
     setStatus('مكتبة Google لم تُحمَّل بعد. تأكد من الإنترنت وحاول مجدداً.');
     return;
   }
-  tokenClient.requestAccessToken({ prompt: tokenValid() ? '' : 'consent', login_hint: (profile() && profile().email) || '' });
+  tokenClient.requestAccessToken({ prompt: '', login_hint: (profile() && profile().email) || '' });
 }
 
 /* ---------- تصدير ---------- */

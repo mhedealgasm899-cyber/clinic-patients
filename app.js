@@ -8,6 +8,8 @@ const APP_NAME = 'تطبيق مرضى العيادة';
 const LEGACY_FOLDER_NAME = 'تطبيق مرضى العيادة';
 const SHEET_TITLE = 'بيانات المرضى';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+/* Client ID مركزي واحد بإدارة صاحب البرنامج: الطبيب لا ينشئ مشروعاً ولا يدخل رمزاً. */
+const CENTRAL_CLIENT_ID = '511390141024-3bm0td3eei39da06o8632cqcp5q59fl4.apps.googleusercontent.com';
 /* phone أُضيف في النهاية حتى لا تتزحزح أعمدة الصفوف القديمة */
 const PATIENT_HEADERS = ['id', 'name', 'age', 'birthDate', 'firstVisitDate', 'firstReviewDate', 'notes', 'folderId', 'createdAt', 'updatedAt', 'deleted', 'phone'];
 const IMAGE_HEADERS = ['id', 'patientId', 'fileId', 'fileName', 'category', 'imageDate', 'note', 'createdAt', 'deleted'];
@@ -87,8 +89,555 @@ let tokenClientProfileId = '';
 let syncing = false;
 let driveCtx = null; // {profileId, rootId, sheetId, patientRows, imageRows, visitRows}
 
+
+/* ---------- Supabase: الحسابات والاشتراكات والإشعارات فقط ---------- */
+const SUPABASE_URL = window.CLINIC_SUPABASE_URL || '';
+const SUPABASE_PUBLISHABLE_KEY = window.CLINIC_SUPABASE_PUBLISHABLE_KEY || '';
+const SUPABASE_CDN_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+/* الإعدادات تعني أن الحساب مركزي حتى لو تعذر تحميل مكتبة CDN دون نت.
+   لا نرجع عندها للحساب المحلي القديم؛ الجلسة والتحقق المحفوظان يكفيان للفتح دون نت. */
+const supabaseConfigured = () => Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY);
+const supabaseLibraryReady = () => Boolean(window.supabase && window.supabase.createClient);
+let sb = supabaseConfigured() && supabaseLibraryReady()
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
+  : null;
+let supabaseLibraryPromise = null;
+async function ensureSupabaseClient() {
+  if (!supabaseConfigured()) return null;
+  if (sb) return sb;
+  if (!navigator.onLine) return null;
+  if (!supabaseLibraryPromise) {
+    supabaseLibraryPromise = new Promise((resolve) => {
+      if (supabaseLibraryReady()) { resolve(true); return; }
+      const script = document.createElement('script');
+      script.src = SUPABASE_CDN_URL;
+      script.onload = () => resolve(supabaseLibraryReady());
+      script.onerror = () => resolve(false);
+      document.head.appendChild(script);
+    }).finally(() => { supabaseLibraryPromise = null; });
+  }
+  if (await supabaseLibraryPromise) {
+    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+  }
+  return sb;
+}
+const centralNeedsInternetMessage = 'الدخول المركزي أول مرة يحتاج إنترنتاً لتحميل مكتبة Supabase والتحقق من الحساب والاشتراك. بعد دخول ناجح مرة واحدة يفتح التطبيق دون نت اعتماداً على آخر تحقق محفوظ.';
+const SUBSCRIPTION_PLANS = [
+  { months: 3, label: '3 أشهر', price: 2500 },
+  { months: 6, label: '6 أشهر', price: 5000 },
+  { months: 9, label: '9 أشهر', price: 7500 },
+  { months: 12, label: 'سنة كاملة', price: 10000 }
+];
+let supabaseUser = null;
+let supabaseProfile = null;
+let accessState = null;
+let notifications = [];
+let notificationReads = new Set();
+let pendingNotificationReads = new Set();
+let notificationsChannel = null;
+let passwordRecoveryMode = false;
+let centralSessionInvalid = false;
+
+const isSupabaseProfileId = (id) => String(id || '').startsWith('sb-');
+const accessCacheKey = (profileId) => 'clinicSupabaseAccess:' + profileId;
+function cachedAccess(profileId) {
+  try { return JSON.parse(localStorage.getItem(accessCacheKey(profileId)) || 'null'); }
+  catch (_) { return null; }
+}
+function restoreCentralSessionInvalid(profileId) {
+  centralSessionInvalid = Boolean(profileId && localStorage.getItem('clinicCentralSessionInvalid:' + profileId) === '1');
+  return centralSessionInvalid;
+}
+function saveAccessCache(profileId, state) {
+  if (profileId && state) localStorage.setItem(accessCacheKey(profileId), JSON.stringify(state));
+}
+const notificationCacheKey = (profileId) => 'clinicSupabaseNotifications:' + profileId;
+function notificationProfileId() {
+  if (enteredProfileId && isSupabaseProfileId(enteredProfileId)) return enteredProfileId;
+  if (supabaseUser && supabaseUser.id) return 'sb-' + supabaseUser.id;
+  if (currentProfileId && isSupabaseProfileId(currentProfileId)) return currentProfileId;
+  return '';
+}
+function restoreNotificationsCache(profileId) {
+  const id = profileId || notificationProfileId();
+  if (!id) return false;
+  try {
+    const cached = JSON.parse(localStorage.getItem(notificationCacheKey(id)) || 'null');
+    if (!cached || !Array.isArray(cached.notifications)) return false;
+    notifications = cached.notifications;
+    notificationReads = new Set(Array.isArray(cached.reads) ? cached.reads : []);
+    pendingNotificationReads = new Set(Array.isArray(cached.pendingReads) ? cached.pendingReads : []);
+    return true;
+  } catch (_) { return false; }
+}
+function saveNotificationsCache(profileId) {
+  const id = profileId || notificationProfileId();
+  if (!id) return;
+  try {
+    localStorage.setItem(notificationCacheKey(id), JSON.stringify({
+      notifications,
+      reads: [...notificationReads],
+      pendingReads: [...pendingNotificationReads],
+      savedAt: nowIso()
+    }));
+  } catch (_) { /* امتلاء التخزين لا يجب أن يكسر العمل المحلي */ }
+}
+function subscriptionDaysLeft(state) {
+  if (!state || !state.subscription_end) return 0;
+  return Math.ceil((new Date(state.subscription_end).getTime() - Date.now()) / 86400000);
+}
+function accessAllowed(state) {
+  if (!supabaseConfigured()) return true;
+  if (centralSessionInvalid) return false;
+  const current = state || accessState;
+  return Boolean(current && current.status === 'active' &&
+    new Date(current.subscription_end).getTime() > Date.now());
+}
+function subscriptionText(state) {
+  if (!supabaseConfigured()) return '';
+  if (!state) return navigator.onLine ? 'جارٍ التحقق من الاشتراك…' : 'لا يوجد تحقق اشتراك محفوظ على هذا الجهاز. الدخول المركزي أول مرة يحتاج إنترنتاً.';
+  if (state.status === 'suspended') return 'حسابك موقوف من الإدارة.';
+  if (state.status === 'deleted') return 'حسابك محذوف من الإدارة.';
+  const days = subscriptionDaysLeft(state);
+  if (days <= 0) return 'انتهى اشتراكك.';
+  if (days > 3650) return 'حساب إدارة — اشتراك مفتوح.';
+  if (days === 1) return 'متبقي لاشتراكك يوم واحد.';
+  if (days === 2) return 'متبقي لاشتراكك يومان.';
+  return 'متبقي لاشتراكك ' + days + ' يوم.';
+}
+function renewalWhatsappUrl(plan) {
+  const p = profile() || {};
+  const name = p.name || (supabaseProfile && supabaseProfile.full_name) || '';
+  const email = p.email || (supabaseProfile && supabaseProfile.email) || (supabaseUser && supabaseUser.email) || '';
+  const message = 'مرحباً، أريد تفعيل/تجديد اشتراك تطبيق مرضى العيادة.\n' +
+    'اسم الطبيب: ' + name + '\n' +
+    'الإيميل: ' + email + '\n' +
+    'الباقة المختارة: ' + plan.label + ' — ' + plan.price + ' ليرة سورية جديدة.\n' +
+    'أعلم أن التفعيل يدوي من لوحة التحكم بعد تأكيد الإدارة.';
+  return 'https://wa.me/963958410263?text=' + encodeURIComponent(message);
+}
+function renderPricing() {
+  document.querySelectorAll('[data-pricing-grid]').forEach((grid) => {
+    grid.innerHTML = SUBSCRIPTION_PLANS.map((plan) =>
+      '<div class="pricing-card"><span>' + esc(plan.label) + '</span>' +
+      '<b>' + esc(plan.price) + ' ليرة سورية جديدة</b>' +
+      '<a class="btn whatsapp-btn" target="_blank" rel="noopener" href="' + esc(renewalWhatsappUrl(plan)) + '">طلب التجديد واتساب</a></div>'
+    ).join('');
+  });
+}
+function renderSubscriptionUi() {
+  const configured = supabaseConfigured();
+  const text = subscriptionText(accessState);
+  $('subscriptionBanner').hidden = !configured || !enteredProfileId;
+  $('subscriptionBanner').textContent = text;
+  $('subscriptionProfileLine').hidden = !configured;
+  $('subscriptionProfileLine').textContent = text + (accessState && accessState.subscription_end && subscriptionDaysLeft(accessState) <= 3650
+    ? ' تاريخ الانتهاء: ' + new Date(accessState.subscription_end).toLocaleString('ar')
+    : '');
+  renderPricing();
+  const locked = configured && enteredProfileId && isSupabaseProfileId(enteredProfileId) && !accessAllowed(accessState);
+  $('subscriptionLock').hidden = !locked;
+  if (locked) {
+    $('subscriptionLockMessage').textContent = centralSessionInvalid
+      ? 'انتهت جلسة الحساب المركزي. اتصل بالإنترنت وسجل الدخول من جديد للتحقق من الاشتراك.'
+      : !accessState
+        ? centralNeedsInternetMessage
+        : text + ' التفعيل أو التجديد حصراً عبر واتساب المطور، ثم التفعيل اليدوي من لوحة التحكم.';
+    renderPricing();
+  }
+}
+function setAccessState(remoteProfile) {
+  if (!remoteProfile) return;
+  centralSessionInvalid = false;
+  localStorage.removeItem('clinicCentralSessionInvalid:sb-' + remoteProfile.id);
+  supabaseProfile = remoteProfile;
+  accessState = {
+    userId: remoteProfile.id,
+    email: remoteProfile.email,
+    role: remoteProfile.role,
+    status: remoteProfile.status,
+    subscription_start: remoteProfile.subscription_start,
+    subscription_end: remoteProfile.subscription_end,
+    checkedAt: nowIso()
+  };
+  saveAccessCache('sb-' + remoteProfile.id, accessState);
+  renderSubscriptionUi();
+}
+async function fetchSupabaseProfile(userId) {
+  if (!sb) throw new Error(centralNeedsInternetMessage);
+  let result = await sb.from('profiles').select('*').eq('id', userId).single();
+  if (result.error) {
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    result = await sb.from('profiles').select('*').eq('id', userId).single();
+  }
+  if (result.error) throw result.error;
+  return result.data;
+}
+async function migrateLocalProfileToSupabase(user, remoteProfile) {
+  const centralId = 'sb-' + user.id;
+  const email = (user.email || remoteProfile.email || '').toLowerCase();
+  const oldProfiles = profiles.filter((x) => x.id !== centralId && (x.email || '').toLowerCase() === email);
+  for (const old of oldProfiles) {
+    for (const storeName of ['patients', 'images', 'visits', 'ops']) {
+      const records = await getAll(storeName);
+      const centralIds = new Set(records.filter((r) => r.profileId === centralId).map((r) => r.id || r.opId));
+      for (const record of records.filter((r) => r.profileId === old.id)) {
+        const key = record.id || record.opId;
+        if (!centralIds.has(key)) await putOne(storeName, { ...record, profileId: centralId });
+      }
+    }
+    await delOne('profiles', old.id);
+  }
+  const existingCentral = profiles.find((x) => x.id === centralId) || {};
+  const hasPendingProfileSync = localStorage.getItem('clinicPendingProfileSync:' + centralId) === '1';
+  const localProfile = {
+    ...existingCentral,
+    id: centralId,
+    supabaseUserId: user.id,
+    name: hasPendingProfileSync ? (existingCentral.name || remoteProfile.full_name || '') : (remoteProfile.full_name || existingCentral.name || ''),
+    specialty: hasPendingProfileSync ? (existingCentral.specialty || '') : (remoteProfile.specialty || existingCentral.specialty || ''),
+    clinic: hasPendingProfileSync ? (existingCentral.clinic || '') : (remoteProfile.clinic || existingCentral.clinic || ''),
+    phone: hasPendingProfileSync ? (existingCentral.phone || '') : (remoteProfile.phone || existingCentral.phone || ''),
+    address: hasPendingProfileSync ? (existingCentral.address || '') : (remoteProfile.address || existingCentral.address || ''),
+    email: remoteProfile.email || email,
+    clientId: existingCentral.clientId || '',
+    createdAt: existingCentral.createdAt || remoteProfile.created_at || nowIso(),
+    updatedAt: nowIso()
+  };
+  await putOne('profiles', localProfile);
+  return localProfile;
+}
+async function syncPendingProfile() {
+  if (!sb || !navigator.onLine || !supabaseUser || !enteredProfileId) return false;
+  const key = 'clinicPendingProfileSync:' + enteredProfileId;
+  if (localStorage.getItem(key) !== '1') return false;
+  const p = profiles.find((x) => x.id === enteredProfileId);
+  if (!p) return false;
+  const { data, error } = await sb.from('profiles').update({
+    full_name: p.name,
+    specialty: p.specialty,
+    clinic: p.clinic,
+    phone: p.phone,
+    address: p.address,
+    last_seen_at: nowIso()
+  }).eq('id', supabaseUser.id).select('*').single();
+  if (error) return false;
+  localStorage.removeItem(key);
+  setAccessState(data);
+  return true;
+}
+async function activateSupabaseUser(user) {
+  if (!sb) throw new Error(centralNeedsInternetMessage);
+  supabaseUser = user;
+  const remoteProfile = await fetchSupabaseProfile(user.id);
+  await migrateLocalProfileToSupabase(user, remoteProfile);
+  currentProfileId = 'sb-' + user.id;
+  enteredProfileId = currentProfileId;
+  localStorage.setItem('clinicEnteredProfileId', enteredProfileId);
+  localStorage.setItem('clinicCurrentProfileId', currentProfileId);
+  sessionStorage.removeItem('clinicEnteredProfileId');
+  currentPatientId = null;
+  driveCtx = null;
+  tokenClient = null; tokenClientProfileId = '';
+  setAccessState(remoteProfile);
+  await loadLocal();
+  renderSubscriptionUi();
+  if (accessAllowed()) {
+    await syncPendingProfile();
+    restoreNotificationsCache(enteredProfileId);
+    renderNotifications();
+    await loadNotifications();
+    subscribeNotifications();
+    if (navigator.onLine && CENTRAL_CLIENT_ID && !tokenValid()) requestLogin();
+    else maybeSync();
+  }
+  return remoteProfile;
+}
+async function verifySupabaseAccess() {
+  if (!supabaseConfigured()) {
+    renderSubscriptionUi();
+    return accessAllowed();
+  }
+  if (!enteredProfileId || !isSupabaseProfileId(enteredProfileId)) {
+    accessState = null;
+    renderSubscriptionUi();
+    return false;
+  }
+  accessState = cachedAccess(enteredProfileId);
+    restoreCentralSessionInvalid(enteredProfileId);
+  restoreNotificationsCache(enteredProfileId);
+  renderNotifications();
+  renderSubscriptionUi();
+  if (!navigator.onLine) {
+    if (!accessAllowed()) setStatus(accessState
+      ? subscriptionText(accessState)
+      : 'دون إنترنت، ولا يوجد تحقق اشتراك محفوظ لهذا الحساب. الدخول المركزي أول مرة يحتاج إنترنتاً.');
+    return accessAllowed();
+  }
+  if (!await ensureSupabaseClient()) {
+    if (!accessAllowed()) setStatus(centralNeedsInternetMessage);
+    return accessAllowed();
+  }
+  if (!supabaseUser) {
+    const { data, error } = await sb.auth.getSession();
+    if (error) {
+      if (!accessAllowed()) setStatus('تعذر التحقق من جلسة الحساب: ' + error.message);
+      return accessAllowed();
+    }
+    supabaseUser = data.session ? data.session.user : null;
+  }
+  if (!supabaseUser || ('sb-' + supabaseUser.id) !== enteredProfileId) {
+    centralSessionInvalid = true;
+    localStorage.setItem('clinicCentralSessionInvalid:' + enteredProfileId, '1');
+    renderSubscriptionUi();
+    setStatus('انتهت جلسة الحساب المركزي. سجل الدخول من جديد للتحقق من الاشتراك.');
+    return false;
+  }
+  try {
+    const remoteProfile = await fetchSupabaseProfile(supabaseUser.id);
+    setAccessState(remoteProfile);
+    await syncPendingProfile();
+    sb.from('profiles').update({ last_seen_at: nowIso() }).eq('id', supabaseUser.id).then(() => {}, () => {});
+    if (!accessAllowed()) setStatus(subscriptionText(accessState));
+    return accessAllowed();
+  } catch (e) {
+    accessState = cachedAccess(enteredProfileId);
+    restoreCentralSessionInvalid(enteredProfileId);
+    renderSubscriptionUi();
+    setStatus(accessAllowed()
+      ? 'تعذر تحديث حالة الاشتراك الآن، وسيُستخدم آخر تحقق محفوظ.'
+      : 'تعذر التحقق من الاشتراك: ' + e.message);
+    return accessAllowed();
+  }
+}
+function renderNotifications() {
+  const unread = notifications.filter((n) => !notificationReads.has(n.id)).length;
+  [$('notificationBadge'), $('notificationNavBadge')].forEach((badge) => {
+    badge.hidden = unread === 0;
+    badge.textContent = unread ? String(unread) : '';
+  });
+  $('notificationsList').innerHTML = notifications.length ? notifications.map((n) => {
+    const read = notificationReads.has(n.id);
+    return '<article class="notification-card' + (read ? '' : ' unread') + '">' +
+      '<h3>' + esc(n.title) + (read ? '' : ' <span class="badge">جديد</span>') + '</h3>' +
+      '<p>' + esc(n.body).replace(/\n/g, '<br>') + '</p>' +
+      '<p class="hint">' + esc(new Date(n.created_at).toLocaleString('ar')) + '</p>' +
+      (read ? '' : '<button type="button" class="btn secondary small-btn" data-read-notification="' + esc(n.id) + '">تعليم كمقروء</button>') +
+      '</article>';
+  }).join('') : '<p class="hint">لا إشعارات بعد.</p>';
+  document.querySelectorAll('[data-read-notification]').forEach((button) => {
+    button.addEventListener('click', () => markNotificationRead(button.dataset.readNotification));
+  });
+}
+async function loadNotifications() {
+  restoreNotificationsCache();
+  renderNotifications();
+  if (!supabaseConfigured()) {
+    $('notificationsStatus').textContent = '';
+    return;
+  }
+  if (!navigator.onLine || !sb || !supabaseUser) {
+    $('notificationsStatus').textContent = notifications.length
+      ? 'دون إنترنت حالياً؛ هذه آخر إشعارات محفوظة على الجهاز، وستُحدَّث عند عودة الاتصال.'
+      : 'الإشعارات تحتاج إنترنتاً أول مرة لتحميلها، وبعدها تُحفظ على الجهاز وتظهر دون نت.';
+    return;
+  }
+  $('notificationsStatus').textContent = 'جارٍ تحميل الإشعارات…';
+  try {
+    if (pendingNotificationReads.size) {
+      const pending = [...pendingNotificationReads];
+      const { error: pendingError } = await sb.from('notification_reads').upsert(
+        pending.map((id) => ({ notification_id: id, user_id: supabaseUser.id, read_at: nowIso() }))
+      );
+      if (!pendingError) pending.forEach((id) => pendingNotificationReads.delete(id));
+    }
+    const [notesResult, readsResult] = await Promise.all([
+      sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(100),
+      sb.from('notification_reads').select('notification_id').eq('user_id', supabaseUser.id)
+    ]);
+    if (notesResult.error || readsResult.error) throw (notesResult.error || readsResult.error);
+    notifications = notesResult.data || [];
+    notificationReads = new Set([
+      ...(readsResult.data || []).map((r) => r.notification_id),
+      ...pendingNotificationReads
+    ]);
+    saveNotificationsCache();
+    $('notificationsStatus').textContent = notifications.length ? '' : 'لا إشعارات بعد.';
+  } catch (e) {
+    restoreNotificationsCache();
+    $('notificationsStatus').textContent = notifications.length
+      ? 'تعذر تحديث الإشعارات الآن؛ تظهر آخر نسخة محفوظة على الجهاز.'
+      : 'تعذر تحميل الإشعارات: ' + e.message;
+  }
+  renderNotifications();
+}
+async function markNotificationRead(id) {
+  if (!id) return;
+  notificationReads.add(id);
+  pendingNotificationReads.add(id);
+  saveNotificationsCache();
+  renderNotifications();
+  if (!sb || !supabaseUser || !navigator.onLine) {
+    $('notificationsStatus').textContent = 'عُلّم الإشعار كمقروء على الجهاز، وسيُزامَن عند عودة الإنترنت.';
+    return;
+  }
+  try {
+    const { error } = await sb.from('notification_reads')
+      .upsert({ notification_id: id, user_id: supabaseUser.id, read_at: nowIso() });
+    if (error) throw error;
+    pendingNotificationReads.delete(id);
+    saveNotificationsCache();
+  } catch (_) {
+    $('notificationsStatus').textContent = 'عُلّم الإشعار كمقروء على الجهاز، وسيُزامَن عند عودة الإنترنت.';
+  }
+}
+async function markAllNotificationsRead() {
+  const unread = notifications.filter((n) => !notificationReads.has(n.id));
+  if (!unread.length) return;
+  unread.forEach((n) => {
+    notificationReads.add(n.id);
+    pendingNotificationReads.add(n.id);
+  });
+  saveNotificationsCache();
+  renderNotifications();
+  if (!sb || !supabaseUser || !navigator.onLine) {
+    $('notificationsStatus').textContent = 'عُلّمت الإشعارات كمقروءة على الجهاز، وستُزامَن عند عودة الإنترنت.';
+    return;
+  }
+  try {
+    const { error } = await sb.from('notification_reads').upsert(
+      unread.map((n) => ({ notification_id: n.id, user_id: supabaseUser.id, read_at: nowIso() }))
+    );
+    if (error) throw error;
+    unread.forEach((n) => pendingNotificationReads.delete(n.id));
+    saveNotificationsCache();
+  } catch (_) {
+    $('notificationsStatus').textContent = 'عُلّمت الإشعارات كمقروءة على الجهاز، وستُزامَن عند عودة الإنترنت.';
+  }
+}
+function subscribeNotifications() {
+  if (!sb || !supabaseUser || notificationsChannel || !navigator.onLine) return;
+  try {
+    notificationsChannel = sb.channel('clinic-notifications-' + supabaseUser.id)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications' }, () => loadNotifications())
+      .subscribe();
+  } catch (_) { notificationsChannel = null; }
+}
+async function signOutSupabase() {
+  if (enteredProfileId) localStorage.removeItem('clinicCentralSessionInvalid:' + enteredProfileId);
+  centralSessionInvalid = false;
+  if (notificationsChannel && sb) {
+    try { await sb.removeChannel(notificationsChannel); } catch (_) {}
+    notificationsChannel = null;
+  }
+  if (sb) {
+    try { await sb.auth.signOut(); } catch (_) { /* الخروج المحلي يتم حتى دون نت */ }
+  }
+  supabaseUser = null;
+  supabaseProfile = null;
+  accessState = null;
+  notifications = [];
+  notificationReads = new Set();
+  pendingNotificationReads = new Set();
+  renderNotifications();
+  renderSubscriptionUi();
+}
+async function bootstrapSupabase() {
+  if (!supabaseConfigured()) {
+    renderSubscriptionUi();
+    renderPricing();
+    return;
+  }
+  if (enteredProfileId && isSupabaseProfileId(enteredProfileId)) {
+    accessState = cachedAccess(enteredProfileId);
+    restoreCentralSessionInvalid(enteredProfileId);
+    restoreNotificationsCache(enteredProfileId);
+    renderNotifications();
+    renderSubscriptionUi();
+  }
+  const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
+  passwordRecoveryMode = hash.get('type') === 'recovery';
+
+  /* دون نت أو دون مكتبة CDN: لا نستدعي Supabase ولا نرجع للحساب المحلي.
+     آخر تحقق محفوظ صالح يفتح البيانات المحلية، وغيابه أو انتهاؤه/إيقافه يقفلها. */
+  if (!navigator.onLine || !await ensureSupabaseClient()) {
+    if (enteredProfileId && isSupabaseProfileId(enteredProfileId)) {
+      accessState = cachedAccess(enteredProfileId);
+    restoreCentralSessionInvalid(enteredProfileId);
+      restoreNotificationsCache(enteredProfileId);
+      renderAuthGate();
+      renderSubscriptionUi();
+      renderNotifications();
+      if (accessAllowed()) {
+        currentProfileId = enteredProfileId;
+        show('list');
+        await loadLocal();
+        setStatus('دون إنترنت. التطبيق مفتوح اعتماداً على آخر تحقق اشتراك محفوظ، والعمل المحلي والمزامنة المعلقة محفوظان.');
+      } else {
+        setStatus(accessState ? subscriptionText(accessState) : centralNeedsInternetMessage);
+      }
+      return;
+    }
+    renderAuthGate();
+    renderSubscriptionUi();
+    authMessage(centralNeedsInternetMessage);
+    return;
+  }
+
+  const { data, error } = await sb.auth.getSession();
+  if (error) authMessage('تعذر التحقق من جلسة الحساب: ' + error.message);
+  const user = data && data.session ? data.session.user : null;
+  if (user && passwordRecoveryMode) {
+    supabaseUser = user;
+    enteredProfileId = '';
+    localStorage.removeItem('clinicEnteredProfileId');
+    renderAuthGate();
+    showAuthForm('reset');
+    $('resetEmail').value = user.email || '';
+    authMessage('اختر كلمة سر جديدة لحسابك.');
+    return;
+  }
+  if (user) {
+    try { await activateSupabaseUser(user); }
+    catch (e) {
+      supabaseUser = user;
+      enteredProfileId = 'sb-' + user.id;
+      currentProfileId = enteredProfileId;
+      localStorage.setItem('clinicEnteredProfileId', enteredProfileId);
+      localStorage.setItem('clinicCurrentProfileId', currentProfileId);
+      accessState = cachedAccess(enteredProfileId);
+    restoreCentralSessionInvalid(enteredProfileId);
+      restoreNotificationsCache(enteredProfileId);
+      renderAuthGate();
+      renderSubscriptionUi();
+      renderNotifications();
+      if (accessAllowed()) {
+        show('list');
+        await loadLocal();
+        setStatus('تعذر تحديث ملف الحساب الآن، والتطبيق مفتوح اعتماداً على آخر تحقق اشتراك محفوظ.');
+      } else {
+        authMessage('تعذر تحميل ملف الحساب من Supabase: ' + e.message);
+        setStatus(accessState ? subscriptionText(accessState) : centralNeedsInternetMessage);
+      }
+    }
+    return;
+  }
+  if (enteredProfileId && isSupabaseProfileId(enteredProfileId)) {
+    enteredProfileId = '';
+    localStorage.removeItem('clinicEnteredProfileId');
+    sessionStorage.removeItem('clinicEnteredProfileId');
+    accessState = null;
+    notifications = [];
+    notificationReads = new Set();
+    pendingNotificationReads = new Set();
+  }
+  renderAuthGate();
+  renderSubscriptionUi();
+  renderNotifications();
+}
+
 const profile = () => profiles.find((p) => p.id === currentProfileId) || profiles[0] || null;
-const clientId = () => (profile() && profile().clientId) || '';
+const clientId = () => CENTRAL_CLIENT_ID || (profile() && profile().clientId) || '';
 const tokenValid = () => accessToken && Date.now() < tokenExpiry - 60000;
 const rootFolderName = () => APP_NAME + ' - د. ' + ((profile() && profile().name) || 'العيادة');
 
@@ -182,6 +731,8 @@ async function loadLocal() {
   await migrateLegacy();
   renderAuthGate();
   if (!profile() || enteredProfileId !== currentProfileId) return;
+  if (supabaseConfigured() && !isSupabaseProfileId(currentProfileId)) return;
+  if (supabaseConfigured() && !accessAllowed()) { renderSubscriptionUi(); return; }
   const mine = (r) => r.profileId === currentProfileId;
   patients = (await getAll('patients')).filter(mine);
   images = (await getAll('images')).filter(mine);
@@ -270,6 +821,7 @@ function renderProfileUi() {
   $('profilePhone').value = p.phone || '';
   $('profileEmail').value = p.email || '';
   $('clientIdInput').value = p.clientId || '';
+  renderSubscriptionUi();
 }
 
 async function switchProfile(id) {
@@ -296,6 +848,11 @@ async function saveProfile() {
   const email = $('profileEmail').value.trim().toLowerCase();
   if (!name) { setStatus('اسم الدكتور مطلوب.'); return; }
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setStatus('إيميل الدكتور غير صحيح.'); return; }
+  if (supabaseConfigured() && isSupabaseProfileId(p.id) && email !== (p.email || '').toLowerCase()) {
+    $('profileEmail').value = p.email || '';
+    setStatus('إيميل حساب Supabase لا يُغيَّر من التطبيق. تواصل مع المطور واتساب عند الحاجة.');
+    return;
+  }
   if (email && profiles.some((x) => x.id !== p.id && (x.email || '').toLowerCase() === email)) { setStatus('هذا الإيميل مستخدم لحساب دكتور آخر على هذا الجهاز.'); return; }
   Object.assign(p, {
     name,
@@ -311,7 +868,31 @@ async function saveProfile() {
   tokenClient = null; tokenClientProfileId = '';
   driveCtx = null;
   renderProfileUi();
-  setStatus('حُفظ ملف الدكتور ' + p.name + ' وClient ID الخاص به على هذا الجهاز. سجل الدخول بحسابه للمزامنة.');
+  if (supabaseConfigured() && isSupabaseProfileId(p.id) && (!sb || !supabaseUser || !navigator.onLine)) {
+    localStorage.setItem('clinicPendingProfileSync:' + p.id, '1');
+    setStatus('حُفظ ملف الدكتور ' + p.name + ' على الجهاز، وسيُزامَن إلى حسابه المركزي عند عودة الإنترنت.');
+    return;
+  }
+  if (supabaseConfigured() && sb && supabaseUser && navigator.onLine && isSupabaseProfileId(p.id)) {
+    const { data, error } = await sb.from('profiles').update({
+      full_name: p.name,
+      specialty: p.specialty,
+      clinic: p.clinic,
+      phone: p.phone,
+      address: p.address,
+      last_seen_at: nowIso()
+    }).eq('id', supabaseUser.id).select('*').single();
+    if (error) {
+      localStorage.setItem('clinicPendingProfileSync:' + p.id, '1');
+      setStatus('حُفظ الملف على الجهاز، وتعذرت مزامنته إلى Supabase الآن؛ ستتم عند عودة الاتصال: ' + error.message);
+      return;
+    }
+    localStorage.removeItem('clinicPendingProfileSync:' + p.id);
+    setAccessState(data);
+    setStatus('حُفظ ملف الدكتور ' + p.name + ' وزُومِن إلى حسابه المركزي.');
+    return;
+  }
+  setStatus('حُفظ ملف الدكتور ' + p.name + ' على هذا الجهاز.');
 }
 
 /* ---------- حساب الدكتور: إنشاء ودخول وإعادة تعيين ----------
@@ -353,6 +934,20 @@ function generateRecoveryCode() {
 }
 function authMessage(msg) { $('authMessage').textContent = msg || ''; }
 function showAuthForm(which) {
+  const central = supabaseConfigured();
+  $('resetCodeLabel').hidden = central || passwordRecoveryMode;
+  $('resetCode').required = !central && !passwordRecoveryMode;
+  $('resetPasswordFields').hidden = central && !passwordRecoveryMode;
+  $('resetPassword').required = !central || passwordRecoveryMode;
+  $('resetPassword2').required = !central || passwordRecoveryMode;
+  $('resetSubmitBtn').textContent = central
+    ? (passwordRecoveryMode ? 'حفظ كلمة السر الجديدة' : 'إرسال رابط إعادة التعيين')
+    : 'إعادة تعيين كلمة السر';
+  $('resetHint').textContent = central
+    ? (passwordRecoveryMode
+      ? 'اختر كلمة سر جديدة لحسابك، ثم ادخل بها من «عندي حساب».'
+      : 'أدخل إيميل الحساب، وسنرسل لك رابط إعادة تعيين كلمة السر. افتح الرابط من نفس المتصفح ثم اختر كلمة سر جديدة.')
+    : 'أدخل إيميل الحساب ورمز الاسترداد الذي ظهر عند إنشاء الحساب، ثم اختر كلمة سر جديدة.';
   $('signupForm').hidden = which !== 'signup';
   $('loginForm').hidden = which !== 'login';
   $('resetForm').hidden = which !== 'reset';
@@ -363,12 +958,13 @@ function showAuthForm(which) {
   authMessage('');
 }
 function renderAuthGate() {
-  const entered = profile() && enteredProfileId === currentProfileId;
+  const entered = profile() && enteredProfileId === currentProfileId &&
+    (!supabaseConfigured() || isSupabaseProfileId(currentProfileId));
   $('authGate').hidden = !!entered;
   $('cancelAuthBtn').hidden = !entered;
   if (entered) return;
   $('existingAccounts').innerHTML = profiles.length
-    ? '<p class="hint">حسابات موجودة على هذا الجهاز، اضغط الحساب لملء إيميله:</p>' + profiles
+    ? supabaseConfigured() ? '<p class="hint">حسابات محلية سابقة على هذا الجهاز. ادخل بنفس الإيميل وكلمة سر الحساب المركزي، وستُرحَّل بيانات المرضى المحلية إلى حسابك:</p>' : '<p class="hint">حسابات موجودة على هذا الجهاز، اضغط الحساب لملء إيميله:</p>' + profiles
       .slice().sort((a, b) => a.name.localeCompare(b.name, 'ar'))
       .map((x) => '<button type="button" class="btn existing-account" data-account-id="' + esc(x.id) + '" data-account-email="' + esc(x.email || '') + '">د. ' + esc(x.name) +
         (x.specialty ? ' — ' + esc(x.specialty) : '') + (x.email ? '<br><span dir="ltr">' + esc(x.email) + '</span>' : '<br>يحتاج إكمال الإيميل وكلمة السر') + '</button>').join('')
@@ -376,6 +972,20 @@ function renderAuthGate() {
   document.querySelectorAll('[data-account-id]').forEach((el) => {
     el.addEventListener('click', () => {
       const x = profiles.find((p) => p.id === el.dataset.accountId);
+      if (x && supabaseConfigured()) {
+        $('loginEmail').value = x.email || '';
+        if (x.email) $('loginPassword').focus();
+        else {
+          claimProfileId = x.id;
+          $('signupName').value = x.name || '';
+          $('signupSpecialty').value = x.specialty || '';
+          $('signupAddress').value = x.address || '';
+          $('signupPhone').value = x.phone || '';
+          showAuthForm('signup');
+          authMessage('أنشئ الحساب المركزي بإيميلك، وستُرحَّل بيانات هذا الملف المحلي إليه.');
+        }
+        return;
+      }
       if (x && (!x.email || !x.passwordHash)) {
         claimProfileId = x.id;
         $('signupTitle').textContent = 'إكمال حساب الدكتور ' + x.name;
@@ -406,7 +1016,12 @@ async function enterProfile(id) {
   tokenClient = null; tokenClientProfileId = '';
   show('list');
   await loadLocal();
-  maybeSync();
+  if (supabaseConfigured() && isSupabaseProfileId(id)) await verifySupabaseAccess();
+  if (!accessAllowed()) { renderSubscriptionUi(); return; }
+  if (navigator.onLine && CENTRAL_CLIENT_ID && !tokenValid()) {
+    setStatus('جارٍ ربط حساب Google الخاص بك والمزامنة تلقائياً…');
+    requestLogin();
+  } else maybeSync();
 }
 async function createAccount(e) {
   e.preventDefault();
@@ -420,9 +1035,38 @@ async function createAccount(e) {
   if (!name || !specialty || !address || !phone || !email) { authMessage('املأ الاسم والاختصاص والعنوان ورقم التواصل والإيميل.'); return; }
   if (!validEmail(email)) { authMessage('الإيميل غير صحيح.'); return; }
   if (phoneDigits(phone).length < 7) { authMessage('رقم التواصل غير صحيح.'); return; }
-  if (profiles.some((x) => x.id !== claimProfileId && (x.email || '').toLowerCase() === email)) { authMessage('هذا الإيميل له حساب على هذا الجهاز. ادخل من «عندي حساب».'); return; }
+  if (!supabaseConfigured() && profiles.some((x) => x.id !== claimProfileId && (x.email || '').toLowerCase() === email)) { authMessage('هذا الإيميل له حساب على هذا الجهاز. ادخل من «عندي حساب».'); return; }
   if (password.length < 8) { authMessage('كلمة السر يجب أن تكون 8 أحرف على الأقل.'); return; }
   if (password !== password2) { authMessage('كلمتا السر غير متطابقتين.'); return; }
+  if (supabaseConfigured()) {
+    if (!navigator.onLine || !await ensureSupabaseClient()) { authMessage(centralNeedsInternetMessage); return; }
+    authMessage('جارٍ إنشاء الحساب المركزي وبدء تجربة 7 أيام…');
+    const { data, error } = await sb.auth.signUp({
+      email,
+      password,
+      options: {
+        emailRedirectTo: location.origin + location.pathname,
+        data: {
+          full_name: name,
+          specialty,
+          clinic: 'عيادة الدكتور ' + name,
+          phone,
+          address
+        }
+      }
+    });
+    if (error) { authMessage('تعذر إنشاء الحساب: ' + error.message); return; }
+    $('signupForm').reset();
+    if (data.session && data.user) {
+      await activateSupabaseUser(data.user);
+      setStatus('أُنشئ حسابك وبدأت تجربة 7 أيام. ' + subscriptionText(accessState));
+    } else {
+      showAuthForm('login');
+      $('loginEmail').value = email;
+      authMessage('أُنشئ الحساب وبدأت تجربة 7 أيام. أكّد إيميلك من الرابط المرسل إليك، ثم ادخل من «عندي حساب».');
+    }
+    return;
+  }
   const recoveryCode = generateRecoveryCode();
   const claimed = profiles.find((x) => x.id === claimProfileId);
   const p = claimed || {
@@ -451,6 +1095,21 @@ async function loginAccount(e) {
   e.preventDefault();
   const email = $('loginEmail').value.trim().toLowerCase();
   const password = $('loginPassword').value;
+  if (supabaseConfigured()) {
+    if (!navigator.onLine || !await ensureSupabaseClient()) { authMessage(centralNeedsInternetMessage); return; }
+    authMessage('جارٍ تسجيل الدخول والتحقق من الاشتراك…');
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error || !data.user) {
+      authMessage('تعذر الدخول: ' + ((error && error.message) || 'تأكد من الإيميل وكلمة السر وتأكيد الإيميل.'));
+      return;
+    }
+    $('loginForm').reset();
+    await activateSupabaseUser(data.user);
+    setStatus(accessAllowed()
+      ? 'مرحباً بالدكتور ' + ((profile() && profile().name) || '') + '. ' + subscriptionText(accessState)
+      : subscriptionText(accessState));
+    return;
+  }
   const p = profiles.find((x) => (x.email || '').toLowerCase() === email);
   if (!p) { authMessage('لا حساب بهذا الإيميل على هذا الجهاز. أنشئ حساباً جديداً أو تأكد من الإيميل.'); return; }
   if (!p.passwordHash) { authMessage('هذا الحساب من النسخة القديمة وبلا كلمة سر. أنشئ حساباً جديداً بنفس البيانات، أو تواصل مع المطور.'); return; }
@@ -465,6 +1124,32 @@ async function resetPassword(e) {
   const code = normalizeRecoveryCode($('resetCode').value);
   const password = $('resetPassword').value;
   const password2 = $('resetPassword2').value;
+  if (supabaseConfigured()) {
+    if (!navigator.onLine || !await ensureSupabaseClient()) { authMessage(centralNeedsInternetMessage); return; }
+    if (passwordRecoveryMode) {
+      if (password.length < 8) { authMessage('كلمة السر الجديدة يجب أن تكون 8 أحرف على الأقل.'); return; }
+      if (password !== password2) { authMessage('كلمتا السر الجديدتان غير متطابقتين.'); return; }
+      const { error } = await sb.auth.updateUser({ password });
+      if (error) { authMessage('تعذر حفظ كلمة السر الجديدة: ' + error.message); return; }
+      passwordRecoveryMode = false;
+      history.replaceState(null, '', location.pathname + location.search);
+      $('resetForm').reset();
+      showAuthForm('login');
+      $('loginEmail').value = email;
+      authMessage('حُفظت كلمة السر الجديدة. ادخل بها الآن.');
+      return;
+    }
+    if (!validEmail(email)) { authMessage('الإيميل غير صحيح.'); return; }
+    const { error } = await sb.auth.resetPasswordForEmail(email, {
+      redirectTo: location.origin + location.pathname
+    });
+    if (error) { authMessage('تعذر إرسال رابط إعادة التعيين: ' + error.message); return; }
+    $('resetForm').reset();
+    showAuthForm('login');
+    $('loginEmail').value = email;
+    authMessage('إذا كان الإيميل مسجلاً، سيصلك رابط إعادة تعيين كلمة السر. افتحه من نفس المتصفح.');
+    return;
+  }
   const p = profiles.find((x) => (x.email || '').toLowerCase() === email);
   if (!p) { authMessage('لا حساب بهذا الإيميل على هذا الجهاز.'); return; }
   if (!p.recoveryHash) { authMessage('هذا الحساب بلا رمز استرداد. تواصل مع المطور.'); return; }
@@ -486,6 +1171,7 @@ async function resetPassword(e) {
   authMessage('أُعيد تعيين كلمة سر الدكتور ' + p.name + ' بنجاح.');
 }
 async function newProfile() {
+  if (supabaseConfigured()) await signOutSupabase();
   enteredProfileId = '';
   localStorage.removeItem('clinicEnteredProfileId');
     sessionStorage.removeItem('clinicEnteredProfileId');
@@ -494,6 +1180,7 @@ async function newProfile() {
   $('cancelAuthBtn').hidden = false;
 }
 async function exitAccount() {
+  if (supabaseConfigured()) await signOutSupabase();
   enteredProfileId = '';
   localStorage.removeItem('clinicEnteredProfileId');
     sessionStorage.removeItem('clinicEnteredProfileId');
@@ -510,10 +1197,13 @@ function show(view) {
   $('settingsPanel').hidden = view !== 'profile';
   $('listView').hidden = view !== 'list';
   $('reviewsView').hidden = view !== 'reviews';
+  $('notificationsView').hidden = view !== 'notifications';
   $('detailView').hidden = view !== 'detail';
   $('formView').hidden = view !== 'form';
   $('navPatientsBtn').className = 'btn' + (view === 'list' || view === 'detail' || view === 'form' ? '' : ' secondary');
   $('navReviewsBtn').className = 'btn' + (view === 'reviews' ? '' : ' secondary');
+  $('navNotificationsBtn').className = 'btn' + (view === 'notifications' ? '' : ' secondary');
+  $('notificationsBtn').className = 'btn' + (view === 'notifications' ? '' : ' secondary');
   $('navProfileBtn').className = 'btn' + (view === 'profile' ? '' : ' secondary');
   $('settingsBtn').className = 'btn' + (view === 'profile' ? '' : ' secondary');
 }
@@ -1572,7 +2262,7 @@ async function syncNow() {
 }
 function maybeSync() {
   refreshStatus();
-  if (navigator.onLine && tokenValid()) syncNow();
+  if (accessAllowed() && navigator.onLine && tokenValid()) syncNow();
 }
 
 /* ---------- تسجيل الدخول ---------- */
@@ -1600,7 +2290,7 @@ function initTokenClient() {
 }
 function requestLogin() {
   if (!clientId()) {
-    setStatus('المزامنة غير مفعلة بعد. أدخل Client ID من الملف الشخصي أولاً، بحسب دليل التركيب.');
+    setStatus('ربط Google المركزي غير مفعّل بعد من صاحب البرنامج. بياناتك محفوظة على الجهاز.');
     return;
   }
   if (!navigator.onLine) { setStatus('تسجيل الدخول يحتاج إنترنت. بياناتك المحلية محفوظة.'); return; }
@@ -1608,7 +2298,7 @@ function requestLogin() {
     setStatus('مكتبة Google لم تُحمَّل بعد. تأكد من الإنترنت وحاول مجدداً.');
     return;
   }
-  tokenClient.requestAccessToken({ prompt: tokenValid() ? '' : 'consent' });
+  tokenClient.requestAccessToken({ prompt: tokenValid() ? '' : 'consent', login_hint: (profile() && profile().email) || '' });
 }
 
 /* ---------- تصدير ---------- */
@@ -1656,7 +2346,7 @@ function bind() {
     if (id) { await enterProfile(id); setStatus('أنت داخل حسابك، وهذه صفحة المرضى. أكمل إعداد Google من الملف الشخصي للمزامنة، أو ابدأ بإضافة مريض وهمي للتجربة.'); }
   });
   $('cancelAuthBtn').addEventListener('click', async () => {
-    if (profile()) await enterProfile(currentProfileId);
+    if (profile() && accessAllowed()) await enterProfile(currentProfileId);
   });
   $('loginBtn').addEventListener('click', requestLogin);
   $('logoutBtn').addEventListener('click', () => {
@@ -1671,6 +2361,11 @@ function bind() {
   $('navPatientsBtn').addEventListener('click', () => { renderList(); show('list'); });
   $('navReviewsBtn').addEventListener('click', () => { renderReviews(); show('reviews'); });
   $('navProfileBtn').addEventListener('click', () => show('profile'));
+  $('notificationsBtn').addEventListener('click', async () => { show('notifications'); await loadNotifications(); });
+  $('navNotificationsBtn').addEventListener('click', async () => { show('notifications'); await loadNotifications(); });
+  $('refreshNotificationsBtn').addEventListener('click', loadNotifications);
+  $('markAllNotificationsBtn').addEventListener('click', markAllNotificationsRead);
+  $('lockExitBtn').addEventListener('click', exitAccount);
   $('searchInput').addEventListener('input', renderList);
   $('addPatientBtn').addEventListener('click', () => openForm(null));
   $('backBtn').addEventListener('click', () => { currentPatientId = null; renderList(); show('list'); });
@@ -1704,8 +2399,33 @@ function bind() {
   $('imageInput').addEventListener('change', (e) => addImages(e.target.files));
   $('imageDate').value = todayStr();
   resetVisitForm();
-  window.addEventListener('online', () => { refreshStatus(); maybeSync(); });
-  window.addEventListener('offline', refreshStatus);
+  window.addEventListener('online', async () => {
+    refreshStatus();
+    if (supabaseConfigured()) {
+      await ensureSupabaseClient();
+      if (enteredProfileId && isSupabaseProfileId(enteredProfileId)) {
+        await verifySupabaseAccess();
+        if (accessAllowed()) {
+          await loadNotifications();
+          subscribeNotifications();
+          if (CENTRAL_CLIENT_ID && !tokenValid()) requestLogin();
+        }
+      } else if (!enteredProfileId) {
+        await bootstrapSupabase();
+      }
+    }
+    maybeSync();
+  });
+  window.addEventListener('offline', () => {
+    if (enteredProfileId && isSupabaseProfileId(enteredProfileId)) {
+      accessState = cachedAccess(enteredProfileId);
+    restoreCentralSessionInvalid(enteredProfileId);
+      restoreNotificationsCache(enteredProfileId);
+      renderNotifications();
+    }
+    renderSubscriptionUi();
+    refreshStatus();
+  });
 
   let deferredInstall = null;
   window.addEventListener('beforeinstallprompt', (e) => {
@@ -1728,10 +2448,24 @@ function bind() {
   setTimeout(() => clearInterval(timer), 15000);
 }
 
-bind();
-loadLocal().then(() => {
+async function initApp() {
+  bind();
+  renderPricing();
+  if (supabaseConfigured() && enteredProfileId && isSupabaseProfileId(enteredProfileId)) {
+    accessState = cachedAccess(enteredProfileId);
+    restoreCentralSessionInvalid(enteredProfileId);
+    restoreNotificationsCache(enteredProfileId);
+    renderNotifications();
+    renderSubscriptionUi();
+  }
+  await loadLocal();
+  await bootstrapSupabase();
   show('list');
-  const due = reviewEntries().filter((e) => e.date <= todayStr()).length;
+  renderSubscriptionUi();
+  const due = enteredProfileId && accessAllowed()
+    ? reviewEntries().filter((e) => e.date <= todayStr()).length
+    : 0;
   if (due) setStatus('تنبيه: ' + due + ' مراجعة مستحقة أو متأخرة للدكتور الحالي. افتح «المراجعات القادمة».');
   maybeSync();
-});
+}
+initApp();

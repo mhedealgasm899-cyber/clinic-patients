@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b6e63">
+<title>لوحة تحكم تطبيق مرضى العيادة</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-config.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div>
+    <h1>لوحة تحكم تطبيق مرضى العيادة</h1>
+    <p class="status">حسابات الأطباء والاشتراكات والإشعارات فقط — لا بيانات مرضى هنا.</p>
+  </div>
+  <div class="top-actions">
+    <a class="btn secondary" href="./">فتح التطبيق</a>
+    <button id="adminLogoutBtn" class="btn danger-outline" type="button" hidden>خروج الإدارة</button>
+  </div>
+</header>
+
+<main>
+  <section id="adminLoginCard" class="card">
+    <h2>دخول الإدارة</h2>
+    <p class="hint">الدخول مخصص لحساب الإدارة فقط، ولن تفتح اللوحة إلا إذا كان دور الحساب admin في Supabase.</p>
+    <form id="adminLoginForm" autocomplete="on">
+      <label>إيميل الإدارة
+        <input id="adminEmail" type="email" dir="ltr" autocomplete="email" required value="mhedi.aljassim@gmail.com">
+      </label>
+      <label>كلمة السر
+        <input id="adminPassword" type="password" autocomplete="current-password" required>
+      </label>
+      <button class="btn auth-submit" type="submit">دخول لوحة التحكم</button>
+    </form>
+    <p id="adminLoginMessage" class="auth-message" role="status"></p>
+  </section>
+
+  <section id="adminDashboard" hidden>
+    <div class="card">
+      <h2>الأطباء</h2>
+      <div class="admin-stats" id="adminStats"></div>
+      <div class="toolbar admin-toolbar">
+        <input id="doctorSearch" type="search" placeholder="ابحث بالاسم أو الإيميل أو الهاتف أو الاختصاص…">
+        <select id="doctorStatusFilter" aria-label="فلترة الحالة">
+          <option value="all">كل الحالات</option>
+          <option value="active">مفعّل</option>
+          <option value="suspended">موقوف</option>
+          <option value="expired">منتهي الاشتراك</option>
+          <option value="deleted">محذوف</option>
+        </select>
+        <button id="refreshDoctorsBtn" class="btn secondary" type="button">تحديث</button>
+      </div>
+      <p id="adminMessage" class="hint" role="status"></p>
+      <div id="doctorsList" class="doctors-list"></div>
+      <p id="doctorsEmpty" class="hint" hidden>لا يوجد أطباء مطابقون للبحث أو الفلترة.</p>
+    </div>
+
+    <div class="card">
+      <h2>إرسال إشعار</h2>
+      <form id="notificationForm">
+        <label>المستلم
+          <select id="notificationRecipient">
+            <option value="">كل الأطباء</option>
+          </select>
+        </label>
+        <label>عنوان الإشعار *
+          <input id="notificationTitle" type="text" maxlength="120" required placeholder="مثال: تنبيه اشتراك">
+        </label>
+        <label>نص الإشعار *
+          <textarea id="notificationBody" rows="4" maxlength="1000" required placeholder="اكتب نص الإشعار الذي سيظهر داخل تطبيق الطبيب…"></textarea>
+        </label>
+        <button class="btn" type="submit">إرسال الإشعار</button>
+      </form>
+      <p id="notificationMessage" class="hint" role="status"></p>
+    </div>
+  </section>
+</main>
+
+<footer class="hint center">حذف حساب الطبيب يحذف دخوله واشتراكه من Supabase، ولا يحذف ملفات مرضاه من Google Drive الخاص به.</footer>
+<script src="admin.js"></script>
+</body>
+</html>

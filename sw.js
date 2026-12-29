@@ -1,8 +1,15 @@
-const CACHE = 'clinic-patients-v12';
-const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'clinic-patients-v16';
+const ASSETS = ['./', 'index.html', 'privacy.html', 'admin.html', 'admin.js', 'supabase-config.js', 'styles.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
+const SUPABASE_CDN_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await cache.addAll(ASSETS);
+    // مكتبة Supabase اختيارية أثناء التثبيت: فشل CDN لا يمنع حفظ التطبيق نفسه.
+    try { await cache.add(SUPABASE_CDN_URL); } catch (_) {}
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
@@ -15,8 +22,26 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  // لا نتدخل بطلبات Google API أو تسجيل الدخول
-  if (url.origin !== self.location.origin || event.request.method !== 'GET') return;
+  if (event.request.method !== 'GET') return;
+
+  // مكتبة Supabase فقط من CDN: نسخة الكاش أولاً حتى يفتح التطبيق دون نت،
+  // مع تحديثها من الشبكة عند توفرها. لا نتدخل بطلبات Google أو Supabase API.
+  if (event.request.url === SUPABASE_CDN_URL) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      const cached = await cache.match(SUPABASE_CDN_URL);
+      const network = fetch(event.request).then((response) => {
+        if (response.ok || response.type === 'opaque') {
+          cache.put(SUPABASE_CDN_URL, response.clone()).catch(() => {});
+        }
+        return response;
+      }).catch(() => cached || Response.error());
+      return cached || network;
+    })());
+    return;
+  }
+
+  if (url.origin !== self.location.origin) return;
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then((cached) => {
       const network = fetch(event.request).then((response) => {
@@ -26,7 +51,13 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       }).catch(() => cached);
-      return cached || network.catch(() => event.request.mode === 'navigate' ? caches.match('index.html') : Response.error());
+      if (cached) return cached;
+      return network.catch(() => {
+        if (event.request.mode !== 'navigate') return Response.error();
+        if (url.pathname.endsWith('/admin.html')) return caches.match('admin.html');
+        if (url.pathname.endsWith('/privacy.html')) return caches.match('privacy.html');
+        return caches.match('index.html');
+      });
     })
   );
 });

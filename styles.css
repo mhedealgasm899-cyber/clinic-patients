@@ -70,3 +70,30 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}.whatsapp-btn{
 [hidden]{display:none!important}
 
 .patient-title-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.patient-title-row h2{margin:0}.patient-share-actions{display:flex;gap:8px;flex-wrap:wrap}
+
+.subscription-banner{margin:4px 0 0;font-size:14px;font-weight:700;background:rgba(255,255,255,.16);border-radius:20px;padding:2px 10px;display:inline-block}
+.subscription-profile{font-weight:800;color:var(--main-dark);background:#dff3ee;border-radius:10px;padding:10px 12px}
+.subscription-lock{position:fixed;inset:0;z-index:60;overflow:auto;background:linear-gradient(160deg,#084f47,#0b6e63 55%,#e7efed);padding:18px 12px}
+.lock-message{font-size:19px;font-weight:800;color:var(--danger)}
+.notification-card{border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin:10px 0;background:#fafcfb}
+.notification-card.unread{border-color:var(--main);background:#f2f8f7}
+.notification-card h3{margin:0 0 4px}
+.admin-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:14px 0}
+.admin-stat{border:1px solid var(--border);border-radius:12px;padding:12px;background:#fafcfb;text-align:center}
+.admin-stat b{display:block;font-size:26px;color:var(--main-dark)}
+.admin-toolbar{flex-wrap:wrap}.admin-toolbar select{width:auto;min-width:170px;margin:0}
+.doctors-list{display:grid;gap:14px;margin-top:14px}
+.doctor-admin-card{border:1px solid var(--border);border-radius:14px;padding:16px;background:#fff}
+.doctor-admin-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.doctor-admin-head h3{margin:0}
+.status-pill{display:inline-block;border-radius:20px;padding:3px 12px;font-weight:800;font-size:14px;background:#e7efed;color:var(--main-dark)}
+.status-pill.ok{background:#dff3ee;color:var(--main-dark)}
+.status-pill.warn{background:#fff3cd;color:#7a5b00}
+.status-pill.bad{background:#fde8e6;color:var(--danger)}
+.admin-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:14px}
+.admin-actions label{margin:0;min-width:130px}
+.pricing-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.pricing-card{border:1px solid var(--border);border-radius:12px;padding:14px;background:#fafcfb;text-align:center}
+.pricing-card b{display:block;font-size:20px;color:var(--main-dark)}
+.pricing-card .btn{width:100%;justify-content:center;margin-top:10px}
+@media(max-width:640px){.admin-toolbar select{width:100%}.admin-actions .btn{flex:1 1 46%}.admin-actions label{flex:1 1 100%}}

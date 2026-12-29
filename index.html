@@ -9,12 +9,14 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="styles.css">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-config.js"></script>
 </head>
 <body>
 <section id="authGate" class="auth-gate" aria-labelledby="authTitle">
   <div class="auth-card">
     <h1 id="authTitle">تطبيق مرضى العيادة</h1>
-    <p class="hint">كل دكتور ينشئ حسابه ببياناته، وبيانات مرضاه معزولة عن بقية الأطباء. لا تُدخل كلمة سر Google هنا؛ كلمة السر هذه لدخول التطبيق على هذا الجهاز فقط.</p>
+    <p class="hint">كل دكتور ينشئ حسابه ببياناته، وبيانات مرضاه معزولة عن بقية الأطباء. لا تُدخل كلمة سر Google هنا؛ كلمة السر هذه لحساب التطبيق المركزي، والحساب الجديد يبدأ بتجربة 7 أيام.</p>
     <div class="auth-tabs" role="tablist">
       <button id="showSignupBtn" class="btn" type="button">إنشاء حساب</button>
       <button id="showLoginBtn" class="btn secondary" type="button">عندي حساب</button>
@@ -34,8 +36,8 @@
         <label>كلمة سر التطبيق *<input id="signupPassword" type="password" autocomplete="new-password" minlength="8" required placeholder="8 أحرف على الأقل"></label>
         <label>تأكيد كلمة السر *<input id="signupPassword2" type="password" autocomplete="new-password" minlength="8" required></label>
       </div>
-      <p class="hint">استخدم إيميل Google الخاص بالدكتور، لأن بياناته وصوره ستُزامَن إلى Sheets وDrive هذا الحساب بعد تسجيل دخول Google من الإعدادات.</p>
-      <button id="signupSubmitBtn" class="btn auth-submit" type="submit">إنشاء الحساب والدخول</button>
+      <p class="hint">استخدم إيميل Google الخاص بالدكتور، لأن بياناته وصوره ستُزامَن إلى Sheets وDrive هذا الحساب. قد يصلك رابط تأكيد الإيميل قبل أول دخول، وتبدأ تجربة 7 أيام عند إنشاء الحساب.</p>
+      <button id="signupSubmitBtn" class="btn auth-submit" type="submit">إنشاء الحساب وبدء تجربة 7 أيام</button>
     </form>
 
     <form id="loginForm" hidden autocomplete="on">
@@ -48,14 +50,14 @@
 
     <form id="resetForm" hidden autocomplete="off">
       <h2>إعادة تعيين كلمة السر</h2>
-      <p class="hint">أدخل إيميل الحساب ورمز الاسترداد الذي ظهر عند إنشاء الحساب، ثم اختر كلمة سر جديدة. بعد نجاح إعادة التعيين سيظهر رمز استرداد جديد.</p>
+      <p class="hint" id="resetHint">أدخل إيميل الحساب، وسنرسل لك رابط إعادة تعيين كلمة السر. افتح الرابط من نفس المتصفح ثم اختر كلمة سر جديدة.</p>
       <label>الإيميل *<input id="resetEmail" type="email" dir="ltr" autocomplete="email" required placeholder="name@gmail.com"></label>
-      <label>رمز الاسترداد *<input id="resetCode" type="text" dir="ltr" required placeholder="XXXX-XXXX-XXXX"></label>
-      <div class="grid2">
+      <label id="resetCodeLabel" hidden>رمز الاسترداد *<input id="resetCode" type="text" dir="ltr" required placeholder="XXXX-XXXX-XXXX"></label>
+      <div class="grid2" id="resetPasswordFields" hidden>
         <label>كلمة السر الجديدة *<input id="resetPassword" type="password" autocomplete="new-password" minlength="8" required></label>
         <label>تأكيد كلمة السر الجديدة *<input id="resetPassword2" type="password" autocomplete="new-password" minlength="8" required></label>
       </div>
-      <button class="btn auth-submit" type="submit">إعادة تعيين كلمة السر</button>
+      <button id="resetSubmitBtn" class="btn auth-submit" type="submit">إرسال رابط إعادة التعيين</button>
     </form>
 
     <div id="recoveryBox" class="recovery-box" hidden>
@@ -71,11 +73,13 @@
 <header class="topbar">
   <div>
     <h1 id="doctorTitle">تطبيق مرضى العيادة</h1>
+    <p id="subscriptionBanner" class="subscription-banner" hidden></p>
   </div>
   <div class="top-actions">
     <button id="installBtn" class="btn secondary" hidden>تثبيت التطبيق</button>
     <button id="syncBtn" class="btn">مزامنة الآن</button>
     <a class="btn whatsapp-btn" href="https://wa.me/963958410263?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%D9%8B%D8%8C%20%D8%A3%D8%AA%D9%88%D8%A7%D8%B5%D9%84%20%D9%85%D8%B9%D9%83%20%D8%A8%D8%AE%D8%B5%D9%88%D8%B5%20%D8%AA%D8%B7%D8%A8%D9%8A%D9%82%20%D9%85%D8%B1%D8%B6%D9%89%20%D8%A7%D9%84%D8%B9%D9%8A%D8%A7%D8%AF%D8%A9." target="_blank" rel="noopener">التواصل مع المطور</a>
+    <button id="notificationsBtn" class="btn secondary" type="button">الإشعارات <span id="notificationBadge" class="badge" hidden></span></button>
     <button id="settingsBtn" class="btn secondary">الملف الشخصي</button>
   </div>
 </header>
@@ -83,6 +87,7 @@
 <nav class="main-nav">
   <button id="navPatientsBtn" class="btn">المرضى</button>
   <button id="navReviewsBtn" class="btn secondary">المراجعات القادمة <span id="reviewCount" class="badge"></span></button>
+  <button id="navNotificationsBtn" class="btn secondary">الإشعارات <span id="notificationNavBadge" class="badge" hidden></span></button>
   <button id="navProfileBtn" class="btn secondary">الملف الشخصي</button>
 </nav>
 
@@ -92,6 +97,7 @@
     <p id="doctorLine1" class="doctor-line"></p>
     <p id="doctorLine2" class="doctor-line"></p>
     <p id="statusLine" class="status">جارٍ التحميل…</p>
+    <p id="subscriptionProfileLine" class="subscription-profile" hidden></p>
     <p class="hint">كل دكتور له ملف مستقل على هذا الجهاز، وبيانات مرضاه المحلية معزولة عن بقية الأطباء. للمزامنة يسجل كل دكتور بحساب Google الخاص به، فتُحفظ بياناته في Sheets وDrive حسابه وحده.</p>
     <div class="grid2">
       <label>اسم الدكتور *
@@ -113,22 +119,42 @@
     <label>العنوان
       <input id="profileAddress" type="text" placeholder="المدينة والحي أو العنوان">
     </label>
-    <label>OAuth Client ID الخاص بهذا الدكتور
-      <input id="clientIdInput" type="text" dir="ltr" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off">
-    </label>
-    <p class="hint">لا يوجد Client Secret في هذا التطبيق ولا تحتاجه أبداً. الطريق الأبسط: مشروع Google Cloud وClient ID خاص بكل دكتور، بحسب دليل التركيب.</p>
+    <div hidden>
+      <label>OAuth Client ID
+        <input id="clientIdInput" type="text" dir="ltr" autocomplete="off">
+      </label>
+    </div>
+    <p class="hint">الاتصال بـGoogle Sheets وDrive مضبوط مركزياً من صاحب البرنامج. الدكتور لا يحتاج إنشاء مشروع أو إدخال أي رمز؛ عند إنشاء حسابه يختار حساب Google الخاص به ويوافق مرة واحدة، وبعدها تتم المزامنة تلقائياً. <a href="privacy.html" target="_blank" rel="noopener">سياسة الخصوصية</a></p>
     <div class="row">
       <button id="saveProfileBtn" class="btn">حفظ ملف الدكتور</button>
       <button id="newProfileBtn" class="btn secondary">+ إنشاء حساب دكتور جديد</button>
       <button id="exitAccountBtn" class="btn secondary">الخروج من حساب الدكتور</button>
-      <button id="loginBtn" class="btn">تسجيل الدخول بحساب هذا الدكتور</button>
+      <button id="loginBtn" class="btn">ربط حساب Google والمزامنة</button>
       <button id="logoutBtn" class="btn danger-outline">تسجيل الخروج</button>
     </div>
     <p id="authLine" class="hint">غير مسجل الدخول.</p>
+    <div id="subscriptionPricing">
+      <h3>باقات الاشتراك</h3>
+      <p class="hint">التجربة الأولى 7 أيام. تفعيل الاشتراك وتجديده حصراً عبر التواصل واتساب مع المطور، ثم التفعيل اليدوي من لوحة التحكم بعد تأكيد الإدارة. لا يوجد دفع إلكتروني أو تفعيل تلقائي داخل التطبيق.</p>
+      <div class="pricing-grid" data-pricing-grid></div>
+    </div>
     <hr>
     <h3>نسخة احتياطية</h3>
     <p class="hint">تنزيل ملف JSON فيه بيانات مرضى الدكتور الحالي وزياراتهم ومعرفات وروابط الصور الموجودة على هذا الجهاز. الصور نفسها تبقى على Google Drive.</p>
     <button id="exportBtn" class="btn secondary">تصدير نسخة JSON</button>
+  </section>
+
+  <section id="notificationsView" hidden>
+    <div class="card">
+      <h2>إشعارات الإدارة</h2>
+      <p class="hint">إشعارات حسابك واشتراكك من إدارة التطبيق. لا تحتوي هذه الإشعارات على بيانات مرضى.</p>
+      <div class="row">
+        <button id="refreshNotificationsBtn" class="btn secondary" type="button">تحديث الإشعارات</button>
+        <button id="markAllNotificationsBtn" class="btn secondary" type="button">تعليم الكل كمقروء</button>
+      </div>
+      <p id="notificationsStatus" class="hint"></p>
+      <div id="notificationsList"></div>
+    </div>
   </section>
 
   <section id="reviewsView" hidden>
@@ -307,6 +333,19 @@
     </form>
   </section>
 </main>
+
+<section id="subscriptionLock" class="subscription-lock" hidden aria-labelledby="subscriptionLockTitle">
+  <div class="auth-card">
+    <h1 id="subscriptionLockTitle">التطبيق مقفل</h1>
+    <p id="subscriptionLockMessage" class="lock-message"></p>
+    <p class="hint">بيانات مرضاك المحلية وعلى Google Drive لم تُحذف. اختر باقة وابعث طلب التجديد حصراً عبر واتساب المطور. التفعيل يدوي من لوحة التحكم بعد تأكيد الإدارة، ولا يوجد دفع إلكتروني أو تفعيل تلقائي داخل التطبيق.</p>
+    <div class="pricing-grid" data-pricing-grid></div>
+    <div class="row">
+      <a class="btn whatsapp-btn" href="https://wa.me/963958410263?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%D9%8B%D8%8C%20%D8%A3%D8%AA%D9%88%D8%A7%D8%B5%D9%84%20%D9%85%D8%B9%D9%83%20%D8%A8%D8%AE%D8%B5%D9%88%D8%B5%20%D8%A7%D8%B4%D8%AA%D8%B1%D8%A7%D9%83%20%D8%AA%D8%B7%D8%A8%D9%8A%D9%82%20%D9%85%D8%B1%D8%B6%D9%89%20%D8%A7%D9%84%D8%B9%D9%8A%D8%A7%D8%AF%D8%A9." target="_blank" rel="noopener">التواصل مع المطور</a>
+      <button id="lockExitBtn" class="btn secondary" type="button">الخروج من الحساب</button>
+    </div>
+  </div>
+</section>
 
 <footer id="footerLine" class="hint center">بيانات كل دكتور في حساب Google الخاص به فقط. لا تشارك مجلد التطبيق علناً.</footer>
 <script src="app.js"></script>

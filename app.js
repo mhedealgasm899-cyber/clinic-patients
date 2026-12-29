@@ -1206,6 +1206,7 @@ function show(view) {
   $('notificationsBtn').className = 'btn' + (view === 'notifications' ? '' : ' secondary');
   $('navProfileBtn').className = 'btn' + (view === 'profile' ? '' : ' secondary');
   $('settingsBtn').className = 'btn' + (view === 'profile' ? '' : ' secondary');
+  $('homeBtn').className = 'btn' + (view === 'list' ? '' : ' secondary');
 }
 function renderList() {
   const qRaw = $('searchInput').value.trim();
@@ -1265,9 +1266,11 @@ function renderDetail() {
     '</div>' +
     (p.notes ? '<p><b>ملاحظات:</b><br>' + esc(p.notes).replace(/\n/g, '<br>') + '</p>' : '') +
     '<div class="row"><button class="btn secondary" id="editPatientBtn">تعديل بيانات المريض</button>' +
+    '<button type="button" class="btn danger" id="deletePatientDetailBtn">حذف المريض</button>' +
     (p.folderId ? '<a class="btn secondary" style="text-decoration:none" target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/' + esc(p.folderId) + '">فتح مجلد المريض في Drive</a>' : '<span class="hint">مجلد Drive يظهر بعد أول مزامنة ناجحة.</span>') +
     '</div>';
   $('editPatientBtn').addEventListener('click', () => openForm(p));
+  $('deletePatientDetailBtn').addEventListener('click', deletePatient);
   $('shareWithPatientBtn').addEventListener('click', () => {
     $('patientShareCard').hidden = false;
     $('doctorShareCard').hidden = true;
@@ -1471,7 +1474,7 @@ async function savePatient(event) {
 }
 
 async function deletePatient() {
-  const id = $('fId').value;
+  const id = currentPatientId || $('fId').value;
   const p = patients.find((x) => x.id === id);
   if (!p || !confirm('حذف المريض «' + p.name + '» من القائمة؟ مجلد صوره في Drive لن يُحذف تلقائياً.')) return;
   p.deleted = 1;
@@ -2357,6 +2360,7 @@ function bind() {
     setStatus('سُجل خروج الدكتور الحالي. بياناته المحلية باقية معزولة على الجهاز.');
   });
   $('syncBtn').addEventListener('click', syncNow);
+  $('homeBtn').addEventListener('click', () => { currentPatientId = null; renderList(); show('list'); window.scrollTo({ top: 0, behavior: 'smooth' }); });
   $('exportBtn').addEventListener('click', exportJson);
   $('navPatientsBtn').addEventListener('click', () => { renderList(); show('list'); });
   $('navReviewsBtn').addEventListener('click', () => { renderReviews(); show('reviews'); });

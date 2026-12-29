@@ -97,3 +97,11 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}.whatsapp-btn{
 .pricing-card b{display:block;font-size:20px;color:var(--main-dark)}
 .pricing-card .btn{width:100%;justify-content:center;margin-top:10px}
 @media(max-width:640px){.admin-toolbar select{width:100%}.admin-actions .btn{flex:1 1 46%}.admin-actions label{flex:1 1 100%}}
+
+
+/* أزرار الأعلى في صف واحد */
+.topbar{flex-direction:column;align-items:stretch;padding:12px 14px}
+.top-actions{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;width:100%}
+.top-actions .btn{min-width:0;padding:7px 3px;font-size:12px;line-height:1.25;text-align:center;justify-content:center;white-space:normal}
+.top-actions .badge{font-size:11px;padding:0 6px}
+@media(min-width:700px){.top-actions .btn{font-size:14px;padding:8px 10px}}

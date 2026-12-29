@@ -1686,6 +1686,8 @@ async function createPatientPdf(p) {
   const content = document.createElement('div');
   content.innerHTML = parsed.body.innerHTML;
   container.appendChild(content);
+  const imageFigures = [...content.querySelectorAll('.report-image')].map((figure) => figure.outerHTML);
+  content.querySelectorAll('.report-image').forEach((figure) => figure.remove());
   document.body.appendChild(container);
   try {
     await Promise.all([...container.querySelectorAll('img')].map((img) => img.complete ? Promise.resolve() : new Promise((resolve) => { img.onload = resolve; img.onerror = resolve; })));
@@ -1710,6 +1712,30 @@ async function createPatientPdf(p) {
       if (page > 0) pdf.addPage();
       pdf.addImage(slice.toDataURL('image/jpeg', 0.95), 'JPEG', margin, margin, imgWidth, imgWidth * sliceHeight / canvas.width);
       rendered += sliceHeight; page++;
+    }
+    for (const figureHtml of imageFigures) {
+      const imagePage = document.createElement('div');
+      imagePage.className = 'pdf-report';
+      imagePage.style.cssText = 'position:absolute;left:0;top:0;width:820px;max-width:none;z-index:9999;background:#fff';
+      imagePage.appendChild(style.cloneNode(true));
+      const figureWrap = document.createElement('div');
+      figureWrap.innerHTML = figureHtml;
+      const img = figureWrap.querySelector('img');
+      if (img) img.style.cssText = 'display:block;width:100%;max-height:1050px;object-fit:contain;border:1px solid #d8e2df;border-radius:8px';
+      imagePage.appendChild(figureWrap);
+      document.body.appendChild(imagePage);
+      try {
+        await Promise.all([...imagePage.querySelectorAll('img')].map((image) => image.complete ? Promise.resolve() : new Promise((resolve) => { image.onload = resolve; image.onerror = resolve; })));
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        const imageCanvas = await window.html2canvas(imagePage, { scale: 2, useCORS: true, logging: false, width: 820, height: imagePage.scrollHeight, windowWidth: 820, windowHeight: imagePage.scrollHeight, scrollX: 0, scrollY: 0, x: 0, y: 0, backgroundColor: '#ffffff' });
+        pdf.addPage();
+        const maxHeight = pageHeight - margin * 2;
+        const drawWidth = Math.min(imgWidth, maxHeight * imageCanvas.width / imageCanvas.height);
+        const drawHeight = drawWidth * imageCanvas.height / imageCanvas.width;
+        pdf.addImage(imageCanvas.toDataURL('image/jpeg', 0.95), 'JPEG', (pageWidth - drawWidth) / 2, margin, drawWidth, drawHeight);
+      } finally {
+        imagePage.remove();
+      }
     }
     const blob = pdf.output('blob');
     return new File([blob], reportPdfFileName(p), { type: 'application/pdf' });

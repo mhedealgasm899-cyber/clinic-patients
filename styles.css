@@ -1,0 +1,56 @@
+*{box-sizing:border-box}
+:root{--main:#0b6e63;--main-dark:#084f47;--bg:#f4f7f6;--card:#fff;--text:#17201e;--muted:#5d6b68;--border:#d8e2df;--danger:#b3261e}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
+.topbar{background:var(--main);color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+.topbar h1{margin:0;font-size:22px}
+.status{margin:2px 0 0;font-size:14px;opacity:.95}
+.top-actions{display:flex;gap:8px;flex-wrap:wrap}
+main{max-width:980px;margin:16px auto;padding:0 14px 30px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;margin:14px 0;box-shadow:0 1px 4px rgba(0,0,0,.05)}
+.btn{background:var(--main);color:#fff;border:0;border-radius:10px;padding:10px 16px;font-size:16px;cursor:pointer;font-family:inherit}
+.btn:hover{background:var(--main-dark)}
+.btn.secondary{background:#e7efed;color:var(--main-dark)}
+.btn.danger{background:var(--danger)}
+.btn.danger-outline{background:#fff;color:var(--danger);border:1px solid var(--danger)}
+.btn:disabled{opacity:.55;cursor:wait}
+label{display:block;margin:12px 0;font-weight:600}
+input,select,textarea{width:100%;margin-top:5px;padding:11px;border:1px solid var(--border);border-radius:10px;font-size:16px;font-family:inherit;background:#fff;color:var(--text)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:640px){.grid2{grid-template-columns:1fr}.topbar h1{font-size:19px}}
+.hint{color:var(--muted);font-size:14px}
+.center{text-align:center;padding:10px}
+.toolbar{display:flex;gap:10px;align-items:center}
+.toolbar input{margin:0;flex:1}
+.patient-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.patient-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;cursor:pointer;text-align:right;font-family:inherit;font-size:15px;color:var(--text)}
+.patient-card:hover{border-color:var(--main)}
+.patient-card h3{margin:0 0 6px;font-size:18px}
+.badge{display:inline-block;background:#fff3cd;color:#7a5b00;border-radius:20px;padding:1px 10px;font-size:13px;margin-inline-start:6px}
+.badge.ok{background:#dff3ee;color:var(--main-dark)}
+.detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 18px}
+.detail-grid b{color:var(--muted);font-weight:600}
+.image-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin-top:14px}
+.image-card{border:1px solid var(--border);border-radius:12px;overflow:hidden;background:#fafcfb}
+.image-card img{width:100%;height:140px;object-fit:cover;display:block;background:#e9efed}
+.image-card .meta{padding:9px;font-size:13px}
+.image-card .meta .row{margin-top:8px}
+.image-card a{color:var(--main-dark);font-weight:700}
+.small-btn{padding:6px 10px;font-size:14px}
+.file-label input{border:1px dashed var(--main);padding:14px;background:#f2f8f7}
+hr{border:0;border-top:1px solid var(--border);margin:18px 0}
+
+.doctor-line{margin:2px 0 0;font-size:14px;opacity:.96}.doctor-line a{color:#fff;text-decoration:underline;font-weight:700;text-decoration:none;direction:ltr;unicode-bidi:embed}
+
+.main-nav{max-width:980px;margin:14px auto 0;padding:0 14px;display:flex;gap:8px;flex-wrap:wrap}
+.profile-picker{margin:0;color:#fff;font-size:13px}
+.profile-picker select{margin-top:2px;padding:8px;font-size:15px}
+.phone-actions{display:inline-flex;gap:6px;margin-inline-start:6px;vertical-align:middle}
+.phone-actions .btn{text-decoration:none}
+.visit-card{border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin:10px 0;background:#fafcfb}
+.visit-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.review-card{border:1px solid var(--border);border-radius:12px;padding:10px 14px;margin:8px 0;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;background:#fafcfb}
+.overdue{color:var(--danger);font-weight:700}
+@media print{.topbar,.main-nav,main,footer{display:none!important}}
+
+a.btn{text-decoration:none;display:inline-flex;align-items:center}.whatsapp-btn{background:#128c4a}.whatsapp-btn:hover{background:#0d6e39}

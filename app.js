@@ -1690,12 +1690,14 @@ async function createPatientPdf(p) {
   }
   $('shareStatus').textContent = 'جارٍ إنشاء ملف PDF الكامل…';
   const iframe = document.createElement('iframe');
-  iframe.style.cssText = 'position:fixed;left:-10000px;top:0;width:820px;height:1200px;border:0';
+  iframe.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:9999;background:#fff';
   document.body.appendChild(iframe);
   try {
     iframe.srcdoc = buildReportHtml(p, embedded);
     await new Promise((resolve) => { iframe.onload = resolve; });
     await Promise.all([...iframe.contentDocument.images].map((img) => img.complete ? Promise.resolve() : new Promise((resolve) => { img.onload = resolve; img.onerror = resolve; })));
+    if (iframe.contentDocument.fonts && iframe.contentDocument.fonts.ready) await iframe.contentDocument.fonts.ready;
+    await new Promise((resolve) => setTimeout(resolve, 350));
     const blob = await window.html2pdf().set({
       margin: [10, 10, 10, 10],
       filename: reportPdfFileName(p),

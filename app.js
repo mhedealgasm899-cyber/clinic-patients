@@ -1084,7 +1084,7 @@ async function uploadImageFile(ctx, img, patient) {
 /* ---------- مشاركة Drive لبريد محدد فقط ---------- */
 function shareReady(p) {
   if (!navigator.onLine) { $('shareStatus').textContent = 'المشاركة تحتاج إنترنتاً. اتصل ثم حاول مجدداً.'; return false; }
-  if (!tokenValid()) { $('shareStatus').textContent = 'المشاركة تحتاج تسجيل دخول بحساب الدكتور الحالي. سجل الدخول من الإعدادات ثم حاول مجدداً.'; show('profile'); return false; }
+  if (!tokenValid()) { $('shareStatus').textContent = 'المشاركة تحتاج تسجيل دخول بحساب الدكتور الحالي. سجل الدخول من الملف الشخصي ثم حاول مجدداً.'; return false; }
   if (!p.folderId) { $('shareStatus').textContent = 'مجلد هذا المريض غير مزامَن بعد على Drive. اضغط «مزامنة الآن» أولاً ثم شارك.'; return false; }
   return true;
 }
@@ -1239,7 +1239,7 @@ async function shareCollabPatient() {
   if (!p) return;
   const email = $('collabEmail').value.trim().toLowerCase();
   if (!validEmail(email)) { $('collabStatus').textContent = 'أدخل إيميلاً صحيحاً للدكتور الزميل.'; return; }
-  if (!navigator.onLine || !tokenValid()) { $('collabStatus').textContent = 'المشاركة التعاونية تحتاج إنترنتاً وتسجيل دخول Google بحسابك. سجل الدخول من الإعدادات ثم حاول مجدداً.'; show('profile'); return; }
+  if (!navigator.onLine || !tokenValid()) { $('collabStatus').textContent = 'المشاركة التعاونية تحتاج إنترنتاً وتسجيل دخول Google بحسابك. سجل الدخول من الملف الشخصي ثم حاول مجدداً.'; return; }
   if (ops.some((o) => o.entityId === p.id || visits.some((v) => v.id === o.entityId && v.patientId === p.id) || images.some((i) => i.id === o.entityId && i.patientId === p.id))) {
     $('collabStatus').textContent = 'فيه تحديثات لهذا المريض بانتظار المزامنة. اضغط «مزامنة الآن» أولاً ثم شارك.';
     return;
@@ -1328,7 +1328,7 @@ async function syncSharedPatients(phase) {
 async function importSharedPatient() {
   const sheetId = parseSharedId($('importSharedInput').value);
   if (!sheetId) { $('importSharedStatus').textContent = 'الصق رابط مريض مشترك صحيحاً.'; return; }
-  if (!navigator.onLine || !tokenValid()) { $('importSharedStatus').textContent = 'فتح المريض المشترك يحتاج إنترنتاً وتسجيل دخول Google بالإيميل الذي شارك معه زميلك. سجل الدخول من الإعدادات ثم حاول مجدداً.'; show('profile'); return; }
+  if (!navigator.onLine || !tokenValid()) { $('importSharedStatus').textContent = 'فتح المريض المشترك يحتاج إنترنتاً وتسجيل دخول Google بالإيميل الذي شارك معه زميلك. سجل الدخول من الملف الشخصي ثم حاول مجدداً.'; return; }
   $('importSharedStatus').textContent = 'جارٍ فتح المريض المشترك…';
   try {
     const pRows = await readTab(sheetId, 'Patients');
@@ -1541,8 +1541,7 @@ function initTokenClient() {
 }
 function requestLogin() {
   if (!clientId()) {
-    show('profile');
-    setStatus('أدخل Client ID الخاص بهذا الدكتور أولاً من الإعدادات، بحسب دليل التركيب.');
+    setStatus('المزامنة غير مفعلة بعد. أدخل Client ID من الملف الشخصي أولاً، بحسب دليل التركيب.');
     return;
   }
   if (!navigator.onLine) { setStatus('تسجيل الدخول يحتاج إنترنت. بياناتك المحلية محفوظة.'); return; }

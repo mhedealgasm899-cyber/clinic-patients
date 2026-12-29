@@ -1231,13 +1231,10 @@ function renderList() {
       '<div>أول دخول: ' + esc(fmtDate(p.firstVisitDate)) + '</div>' +
       '<div>المراجعة الأولى: ' + esc(fmtDate(p.firstReviewDate)) + '</div>' +
       '<div>الزيارات: ' + patientVisits(p.id).length + ' · الصور: ' + count + '</div>' +
-      '<div class="row"><button type="button" class="btn secondary" data-share-patient="' + esc(p.id) + '">مشاركة ملف المريض</button></div></div>';
+      '</div>';
   }).join('');
-  document.querySelectorAll('[data-share-patient]').forEach((el) => {
-    el.addEventListener('click', (e) => { e.stopPropagation(); openPatient(el.dataset.sharePatient); setTimeout(() => { $('doctorShareCard').hidden = false; $('patientShareCard').hidden = false; $('doctorShareCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50); });
-  });
   document.querySelectorAll('[data-open]').forEach((el) => {
-    el.addEventListener('click', (e) => { if (!e.target.closest('a') && !e.target.closest('[data-share-patient]')) openPatient(el.dataset.open); });
+    el.addEventListener('click', (e) => { if (!e.target.closest('a')) openPatient(el.dataset.open); });
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter') openPatient(el.dataset.open); });
   });
   refreshStatus();
@@ -1246,23 +1243,17 @@ function renderList() {
 function openPatient(id) {
   currentPatientId = id;
   if (typeof preparedPatientPdf !== 'undefined') preparedPatientPdf = null;
-  const pdfBtn = $('pdfWhatsappBtn'); if (pdfBtn) pdfBtn.textContent = 'إنشاء PDF وإرساله واتساب';
   resetVisitForm();
-  $('sharesList').innerHTML = '';
   $('shareStatus').textContent = '';
   renderDetail();
   show('detail');
 }
 function renderDetail() {
-  setTimeout(renderCollabStatus, 0);
   const p = patients.find((x) => x.id === currentPatientId);
   if (!p) { show('list'); return; }
   $('patientDetail').innerHTML =
     '<div class="patient-title-row"><h2>' + esc(p.name) + (patientPending(p.id) ? '<span class="badge">بانتظار المزامنة</span>' : '') + '</h2>' +
-    '<div class="patient-share-actions">' +
-    '<button type="button" class="btn secondary" id="shareWithPatientBtn">مشاركة مع المريض (رابط)</button>' +
-    '<button type="button" class="btn" id="shareWithDoctorBtn">مشاركة مع طبيب</button>' +
-    '</div></div>' +
+    '</div>' +
     '<div class="detail-grid">' +
     '<div><b>العمر:</b> ' + esc(displayAge(p)) + '</div>' +
     '<div><b>تاريخ الولادة:</b> ' + esc(fmtDate(p.birthDate)) + '</div>' +
@@ -1277,16 +1268,6 @@ function renderDetail() {
     '</div>';
   $('editPatientBtn').addEventListener('click', () => openForm(p));
   $('deletePatientDetailBtn').addEventListener('click', deletePatient);
-  $('shareWithPatientBtn').addEventListener('click', () => {
-    $('patientShareCard').hidden = false;
-    $('doctorShareCard').hidden = true;
-    $('patientShareCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
-  $('shareWithDoctorBtn').addEventListener('click', () => {
-    $('doctorShareCard').hidden = false;
-    $('patientShareCard').hidden = true;
-    $('doctorShareCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
   renderVisits(p.id);
   renderImages(p.id);
 }
@@ -1691,26 +1672,54 @@ async function createPatientPdf(p) {
     throw new Error('أُلغي إنشاء PDF حتى لا يخرج ناقص الصور. سجل دخول Google من الملف الشخصي ثم حاول مجدداً.');
   }
   $('shareStatus').textContent = 'جارٍ إنشاء ملف PDF الكامل…';
-  const iframe = document.createElement('iframe');
-  iframe.style.cssText = 'position:fixed;left:0;top:0;width:820px;max-width:none;height:1200px;border:0;z-index:9999;background:#fff;transform-origin:top left;transform:scale(' + Math.min(1, window.innerWidth / 820) + ')';
-  document.body.appendChild(iframe);
+  const parsed = new DOMParser().parseFromString(buildReportHtml(p, embedded), 'text/html');
+  const container = document.createElement('div');
+  container.className = 'pdf-report';
+  container.style.cssText = 'position:absolute;left:0;top:0;width:820px;max-width:none;z-index:9999;background:#fff';
+  const style = document.createElement('style');
+  style.textContent = (parsed.querySelector('style') ? parsed.querySelector('style').textContent : '')
+    .replace(/body\{/g, '.pdf-report{')
+    .replace(/header/g, '.pdf-report header')
+    .replace(/h1\{/g, '.pdf-report h1{')
+    .replace(/h2\{/g, '.pdf-report h2{')
+    .replace(/\.visit\{/g, '.pdf-report .visit{')
+    .replace(/table\{/g, '.pdf-report table{')
+    .replace(/td\{/g, '.pdf-report td{')
+    .replace(/footer\{/g, '.pdf-report footer{')
+    .replace(/\.report-image/g, '.pdf-report .report-image');
+  container.appendChild(style);
+  const content = document.createElement('div');
+  content.innerHTML = parsed.body.innerHTML;
+  container.appendChild(content);
+  document.body.appendChild(container);
   try {
-    iframe.srcdoc = buildReportHtml(p, embedded);
-    await new Promise((resolve) => { iframe.onload = resolve; });
-    await Promise.all([...iframe.contentDocument.images].map((img) => img.complete ? Promise.resolve() : new Promise((resolve) => { img.onload = resolve; img.onerror = resolve; })));
-    if (iframe.contentDocument.fonts && iframe.contentDocument.fonts.ready) await iframe.contentDocument.fonts.ready;
+    await Promise.all([...container.querySelectorAll('img')].map((img) => img.complete ? Promise.resolve() : new Promise((resolve) => { img.onload = resolve; img.onerror = resolve; })));
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
     await new Promise((resolve) => setTimeout(resolve, 350));
-    const blob = await window.html2pdf().set({
-      margin: [10, 10, 10, 10],
-      filename: reportPdfFileName(p),
-      image: { type: 'jpeg', quality: 0.95 },
-      html2canvas: { scale: 2, useCORS: true, logging: false, width: 820, windowWidth: 820 },
-      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-      pagebreak: { mode: ['css', 'legacy'] }
-    }).from(iframe.contentDocument.body).outputPdf('blob');
+    window.scrollTo(0, 0);
+    const canvas = await window.html2canvas(container, { scale: 2, useCORS: true, logging: false, width: 820, height: container.scrollHeight, windowWidth: 820, windowHeight: container.scrollHeight, scrollX: 0, scrollY: 0, x: 0, y: 0, backgroundColor: '#ffffff' });
+    const JsPdf = window.jspdf && window.jspdf.jsPDF;
+    if (!JsPdf) throw new Error('مكتبة PDF غير جاهزة.');
+    const pdf = new JsPdf({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+    const pageWidth = 210, pageHeight = 297, margin = 10;
+    const imgWidth = pageWidth - margin * 2;
+    const pageCanvasHeight = Math.floor(canvas.width * ((pageHeight - margin * 2) / imgWidth));
+    let rendered = 0, page = 0;
+    while (rendered < canvas.height) {
+      const sliceHeight = Math.min(pageCanvasHeight, canvas.height - rendered);
+      const slice = document.createElement('canvas');
+      slice.width = canvas.width; slice.height = sliceHeight;
+      const ctx = slice.getContext('2d');
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, slice.width, slice.height);
+      ctx.drawImage(canvas, 0, rendered, canvas.width, sliceHeight, 0, 0, canvas.width, sliceHeight);
+      if (page > 0) pdf.addPage();
+      pdf.addImage(slice.toDataURL('image/jpeg', 0.95), 'JPEG', margin, margin, imgWidth, imgWidth * sliceHeight / canvas.width);
+      rendered += sliceHeight; page++;
+    }
+    const blob = pdf.output('blob');
     return new File([blob], reportPdfFileName(p), { type: 'application/pdf' });
   } finally {
-    iframe.remove();
+    container.remove();
   }
 }
 async function downloadPatientPdf() {
@@ -1731,17 +1740,18 @@ async function downloadPatientPdf() {
   } finally { btn.disabled = false; }
 }
 let preparedPatientPdf = null;
+const PDF_ENGINE_VERSION = 30;
 async function sharePatientPdfWhatsapp() {
   const p = currentPatient();
   if (!p) return;
   const btn = $('pdfWhatsappBtn');
   btn.disabled = true;
   try {
-    if (!preparedPatientPdf || preparedPatientPdf.patientId !== p.id) {
+    if (!preparedPatientPdf || preparedPatientPdf.patientId !== p.id || preparedPatientPdf.version !== PDF_ENGINE_VERSION) {
       btn.textContent = 'جارٍ إنشاء PDF مع الصور…';
       $('shareStatus').scrollIntoView({ behavior: 'smooth', block: 'center' });
       const created = await createPatientPdf(p);
-      preparedPatientPdf = { patientId: p.id, file: created };
+      preparedPatientPdf = { patientId: p.id, file: created, version: PDF_ENGINE_VERSION };
       btn.textContent = 'إرسال PDF الجاهز واتساب';
       $('shareStatus').textContent = 'صار ملف PDF جاهزاً مع الصور. اضغط الزر مرة ثانية لفتح المشاركة واختيار واتساب.';
       $('shareStatus').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2545,26 +2555,7 @@ function bind() {
   $('visitForm').addEventListener('submit', saveVisit);
   $('cancelVisitBtn').addEventListener('click', resetVisitForm);
   $('printReportBtn').addEventListener('click', printReport);
-  $('pdfWhatsappBtn').addEventListener('click', sharePatientPdfWhatsapp);
   $('pdfDownloadBtn').addEventListener('click', downloadPatientPdf);
-  $('shareCollabBtn').addEventListener('click', shareCollabPatient);
-  $('revokeCollabBtn').addEventListener('click', revokeCollabPatient);
-  $('importSharedBtn').addEventListener('click', importSharedPatient);
-  $('copyCollabLinkBtn').addEventListener('click', async () => {
-    const p = currentPatient();
-    if (!p || !(p.copySheetId || p.sharedSheetId)) { $('collabStatus').textContent = 'أرسل النسخة للدكتور أولاً، بعدها انسخ الرابط.'; return; }
-    try { await navigator.clipboard.writeText(collabLink(p)); $('collabStatus').textContent = 'نُسخ رابط النسخة. أرسله للدكتور فقط، فهو لا يعمل إلا بحساب Google الذي أرسلت له النسخة.'; }
-    catch (_) { $('collabStatus').textContent = collabLink(p); }
-  });
-  $('shareReportDriveBtn').addEventListener('click', shareReportOnDrive);
-  $('shareFolderDriveBtn').addEventListener('click', shareFolderOnDrive);
-  $('copyPatientShareLinkBtn').addEventListener('click', async () => {
-    const link = $('patientShareLink').value;
-    if (!link) return;
-    try { await navigator.clipboard.writeText(link); $('shareStatus').textContent = 'نُسخ رابط المريض. أرسله له واتساب أو بأي طريقة، وسيفتحه دون بريد وبصلاحية قراءة فقط.'; }
-    catch (_) { $('patientShareLink').select(); $('shareStatus').textContent = 'انسخ الرابط الظاهر يدوياً وأرسله للمريض.'; }
-  });
-  $('listSharesBtn').addEventListener('click', listShares);
   $('imageInput').addEventListener('change', (e) => addImages(e.target.files));
   $('imageDate').value = todayStr();
   resetVisitForm();

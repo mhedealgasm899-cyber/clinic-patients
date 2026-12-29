@@ -1,4 +1,4 @@
-const CACHE = 'clinic-patients-v28';
+const CACHE = 'clinic-patients-v32';
 const ASSETS = ['./', 'index.html', 'privacy.html', 'admin.html', 'admin.js', 'supabase-config.js', 'styles.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 const SUPABASE_CDN_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
 const HTML2PDF_CDN_URL = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';

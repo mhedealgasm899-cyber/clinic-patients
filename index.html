@@ -7,7 +7,7 @@
 <title>تطبيق مرضى العيادة</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=28">
+<link rel="stylesheet" href="styles.css?v=32">
 <style>
 .topbar{flex-direction:column!important;align-items:stretch!important}
 .top-actions{display:grid!important;grid-auto-flow:column!important;grid-auto-columns:minmax(0,1fr)!important;gap:5px!important;width:100%!important;flex-wrap:nowrap!important}
@@ -181,15 +181,6 @@
       <input id="searchInput" type="search" placeholder="ابحث باسم المريض أو رقم هاتفه…">
       <button id="addPatientBtn" class="btn">+ مريض جديد</button>
     </div>
-    <div class="card">
-      <h2>فتح نسخة مريض من زميل</h2>
-      <p class="hint">الصق رابط نسخة المريض الذي أرسله زميلك. لازم تكون مسجلاً بحساب Google الذي شارك معه النسخة، وبنفس Client ID المستعمل عند الزميل. تعديلاتك على النسخة تبقى عندك ولا تغيّر ملف الطبيب الأساسي.</p>
-      <div class="toolbar">
-        <input id="importSharedInput" type="text" dir="ltr" placeholder="رابط نسخة المريض أو معرفها">
-        <button id="importSharedBtn" class="btn secondary">فتح نسخة المريض</button>
-      </div>
-      <p id="importSharedStatus" class="hint"></p>
-    </div>
     <p id="pendingLine" class="hint"></p>
     <div id="patientList" class="patient-list"></div>
     <p id="emptyLine" class="hint" hidden>لا يوجد مرضى بعد لهذا الدكتور. اضغط «مريض جديد» للإضافة، حتى دون إنترنت.</p>
@@ -262,45 +253,14 @@
       <div id="imageGrid" class="image-grid"></div>
     </div>
 
-    <div class="card" id="doctorShareCard" hidden>
-      <h2>مشاركة مع طبيب — نسخة مستقلة</h2>
-      <p class="hint">الدكتور الثاني يأخذ نسخة مستقلة من ملف هذا المريض وزياراته وصوره، ويقدر يعدّل عليها. تعديلاته لا تغيّر ملفك الأساسي، وتعديلاتك اللاحقة لا تغيّر نسخته. شرطها أن يستعمل الدكتوران نفس Client ID، وأن يسجل الزميل بحساب Google الذي ترسل له النسخة.</p>
-      <p id="collabStatus" class="hint"></p>
-      <label>إيميل الدكتور الزميل
-        <input id="collabEmail" type="email" dir="ltr" placeholder="doctor@gmail.com" autocomplete="off">
-      </label>
+    <div class="card">
+      <h2>تقرير المريض PDF</h2>
+      <p class="hint">تقرير PDF كامل بترويسة الطبيب وبيانات المريض والزيارات والتشخيص والعلاج والوصفة، والصور نفسها مدمجة داخل الملف.</p>
       <div class="row">
-        <button id="shareCollabBtn" class="btn">إرسال نسخة للدكتور</button>
-        <button id="copyCollabLinkBtn" class="btn secondary">نسخ رابط النسخة</button>
-        <button id="revokeCollabBtn" class="btn danger-outline">إلغاء وصول الدكتور للنسخة</button>
-      </div>
-    </div>
-
-    <div class="card" id="patientShareCard" hidden>
-      <h2>مشاركة مع المريض نفسه — رابط قراءة فقط</h2>
-      <p class="hint">تقرير PDF كامل يشمل بيانات الدكتور والمريض وتاريخ أول دخول والمراجعات والتشخيص والخطة العلاجية والوصفة وملاحظات كل زيارة، والصور نفسها مدمجة داخل الملف لا روابط لها.</p>
-      <div class="row">
-        <button id="pdfWhatsappBtn" class="btn whatsapp-btn" type="button">إنشاء PDF وإرساله واتساب</button>
         <button id="pdfDownloadBtn" class="btn" type="button">تنزيل تقرير PDF</button>
         <button id="printReportBtn" class="btn secondary">فتح PDF للطباعة</button>
       </div>
-      <hr>
-      <h3>إنشاء رابط للمريض دون بريد</h3>
-      <p class="hint">اضغط إنشاء الرابط، بعدها انسخه أو ابعته واتساب للمريض. ما بيحتاج بريداً، وبيفتح بصلاحية قراءة فقط دون تعديل. انتبه: أي شخص يصله الرابط يقدر يفتحه ويحوّله لغيره، وتقدر تلغي الرابط من «عرض الروابط وإلغاؤها».</p>
-      <div class="row">
-        <button id="shareReportDriveBtn" class="btn">إنشاء رابط التقرير للمريض</button>
-        <button id="shareFolderDriveBtn" class="btn danger-outline">إنشاء رابط مجلد الصور للمريض</button>
-        <button id="listSharesBtn" class="btn secondary">عرض الروابط وإلغاؤها</button>
-      </div>
-      <p class="hint"><b>تحذير مجلد الصور:</b> من يصله رابط المجلد سيرى كل صور المريض الحالية والمستقبلية داخل المجلد، لا التقرير فقط.</p>
       <p id="shareStatus" class="hint"></p>
-      <div id="patientShareLinkRow" hidden>
-        <label>رابط المريض (قراءة فقط، دون بريد)
-          <input id="patientShareLink" type="text" dir="ltr" readonly>
-        </label>
-        <div class="row"><button id="copyPatientShareLinkBtn" class="btn secondary" type="button">نسخ رابط المريض</button><a id="whatsappPatientShareLink" class="btn whatsapp-btn" target="_blank" rel="noopener" hidden>إرسال الرابط واتساب للمريض</a></div>
-      </div>
-      <div id="sharesList"></div>
     </div>
 
   </section>
@@ -359,6 +319,6 @@
 </section>
 
 <footer id="footerLine" class="hint center">بيانات كل دكتور في حساب Google الخاص به فقط. لا تشارك مجلد التطبيق علناً.</footer>
-<script src="app.js?v=28"></script>
+<script src="app.js?v=32"></script>
 </body>
 </html>

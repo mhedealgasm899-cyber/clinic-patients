@@ -1443,7 +1443,14 @@ function openForm(p) {
 }
 function updateAgeHint() {
   const a = calcAge($('fBirthDate').value);
-  $('ageHint').textContent = a !== null ? 'العمر المحسوب من تاريخ الولادة: ' + a + ' سنة.' : '';
+  if (a !== null) {
+    $('fAge').value = a;
+    $('fAge').readOnly = true;
+    $('ageHint').textContent = 'العمر محسوب تلقائياً من تاريخ الولادة: ' + a + ' سنة.';
+  } else {
+    $('fAge').readOnly = false;
+    $('ageHint').textContent = '';
+  }
 }
 
 async function savePatient(event) {

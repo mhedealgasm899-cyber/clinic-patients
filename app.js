@@ -151,14 +151,20 @@ async function ensureProfiles() {
       profiles = [d];
     }
   }
-  if (!profiles.some((p) => p.id === currentProfileId)) currentProfileId = profiles.length ? profiles[0].id : '';
-  if (currentProfileId) localStorage.setItem('clinicCurrentProfileId', currentProfileId);
-  else localStorage.removeItem('clinicCurrentProfileId');
   if (!profiles.some((p) => p.id === enteredProfileId)) {
     enteredProfileId = '';
     localStorage.removeItem('clinicEnteredProfileId');
     sessionStorage.removeItem('clinicEnteredProfileId');
   }
+  // الدخول المحفوظ هو المرجع: لا نبدّل الدكتور الحالي لملف آخر عند إعادة الفتح.
+  if (enteredProfileId) {
+    currentProfileId = enteredProfileId;
+    localStorage.setItem('clinicEnteredProfileId', enteredProfileId);
+    sessionStorage.removeItem('clinicEnteredProfileId');
+  }
+  if (!profiles.some((p) => p.id === currentProfileId)) currentProfileId = profiles.length ? profiles[0].id : '';
+  if (currentProfileId) localStorage.setItem('clinicCurrentProfileId', currentProfileId);
+  else localStorage.removeItem('clinicCurrentProfileId');
 }
 
 /* ترحيل سجلات النسخة الأولى (دون profileId) إلى ملف الدكتور رعد الافتراضي */

@@ -64,6 +64,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}.whatsapp-btn{
 .auth-message{min-height:24px;color:var(--danger);font-weight:700}
 .existing-accounts{display:grid;gap:8px;margin-top:16px}
 .existing-account{text-align:right;background:#f2f8f7;color:var(--main-dark);border:1px solid var(--border)}
+.existing-account:hover{background:#e7efed;color:var(--main-dark)}
 .recovery-box{border:2px dashed var(--main);background:#f2f8f7;border-radius:14px;padding:16px;margin-top:18px}
 .recovery-box code{display:block;text-align:center;font-size:24px;font-weight:800;letter-spacing:2px;padding:14px;background:#fff;border-radius:10px;direction:ltr}
 [hidden]{display:none!important}

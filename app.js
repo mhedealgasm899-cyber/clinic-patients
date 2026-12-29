@@ -258,7 +258,7 @@ function phoneButtons(phone) {
 function renderProfileUi() {
   const p = profile();
   if (!p) return;
-  $('doctorTitle').textContent = p.clinic || ('عيادة الدكتور ' + p.name);
+  $('doctorTitle').textContent = p.name || 'تطبيق مرضى العيادة';
   $('doctorLine1').textContent = p.specialty || '';
   $('doctorLine2').innerHTML = esc(p.address || '') + (p.phone ? ' · <a href="tel:+' + esc(phoneIntl(p.phone)) + '">' + esc(p.phone) + '</a>' : '') + (p.email ? ' · <span dir="ltr">' + esc(p.email) + '</span>' : '');
   $('footerLine').textContent = 'بيانات كل دكتور في حساب Google الخاص به فقط. لا تشارك مجلد التطبيق علناً.';
@@ -528,17 +528,21 @@ function renderList() {
   $('emptyLine').hidden = list.length > 0;
   $('patientList').innerHTML = list.map((p) => {
     const count = patientImages(p.id).length;
-    const badge = (p.sharedSheetId ? '<span class="badge ok">مريض مشترك</span>' : '') + (patientPending(p.id) ? '<span class="badge">بانتظار المزامنة</span>' : '<span class="badge ok">مزامَن</span>');
+    const badge = (p.sharedSheetId ? '<span class="badge ok">نسخة من زميل</span>' : '') + (patientPending(p.id) ? '<span class="badge">بانتظار المزامنة</span>' : '<span class="badge ok">مزامَن</span>');
     return '<div class="patient-card" data-open="' + esc(p.id) + '" role="button" tabindex="0">' +
       '<h3>' + esc(p.name) + badge + '</h3>' +
       '<div>العمر: ' + esc(displayAge(p)) + '</div>' +
       (p.phone ? '<div>الهاتف: <span dir="ltr">' + esc(p.phone) + '</span> ' + phoneButtons(p.phone) + '</div>' : '') +
       '<div>أول دخول: ' + esc(fmtDate(p.firstVisitDate)) + '</div>' +
       '<div>المراجعة الأولى: ' + esc(fmtDate(p.firstReviewDate)) + '</div>' +
-      '<div>الزيارات: ' + patientVisits(p.id).length + ' · الصور: ' + count + '</div></div>';
+      '<div>الزيارات: ' + patientVisits(p.id).length + ' · الصور: ' + count + '</div>' +
+      '<div class="row"><button type="button" class="btn secondary" data-share-patient="' + esc(p.id) + '">مشاركة ملف المريض</button></div></div>';
   }).join('');
+  document.querySelectorAll('[data-share-patient]').forEach((el) => {
+    el.addEventListener('click', (e) => { e.stopPropagation(); openPatient(el.dataset.sharePatient); setTimeout(() => $('sharePatientCard').scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); });
+  });
   document.querySelectorAll('[data-open]').forEach((el) => {
-    el.addEventListener('click', (e) => { if (!e.target.closest('a')) openPatient(el.dataset.open); });
+    el.addEventListener('click', (e) => { if (!e.target.closest('a') && !e.target.closest('[data-share-patient]')) openPatient(el.dataset.open); });
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter') openPatient(el.dataset.open); });
   });
   refreshStatus();
@@ -1188,16 +1192,16 @@ async function listShares() {
    الزميل لا يصل إلى شيت الطبيب المالك ولا بقية مرضاه. التحديثات تمر عبر شيت المريض المشترك.
    شرط عملي: نفس Client ID عند الدكتورين حتى يتعرف التطبيق على الملفات التي أنشأها. */
 function collabLink(p) {
-  return location.origin + location.pathname + '?shared=' + encodeURIComponent(p.sharedSheetId || '');
+  return location.origin + location.pathname + '?shared=' + encodeURIComponent(p.copySheetId || p.sharedSheetId || '');
 }
 function renderCollabStatus() {
   const p = currentPatient();
   const el = $('collabStatus');
   if (!el || !p) return;
-  el.textContent = p.sharedSheetId
-    ? 'هذا المريض مشترك ' + (p.sharedRole === 'guest' ? 'معك من زميل' : 'منك مع ' + (p.sharedWith || 'زميل')) + '. التعديلات والزيارات والصور تظهر عند الدكتورين بعد المزامنة.'
-    : 'هذا المريض غير مشترك تعاونياً بعد.';
-  if (p.sharedWith) $('collabEmail').value = p.sharedWith;
+  el.textContent = p.sharedSheetId && p.sharedRole === 'guest'
+    ? 'هذه نسخة مستقلة وصلتك من زميل. تعديلاتك عليها لا تغيّر ملف الطبيب الأساسي.'
+    : (p.copySheetId ? 'أرسلت نسخة مستقلة إلى ' + (p.copyWith || 'دكتور آخر') + '. تعديلاته على النسخة لا تغيّر ملفك الأساسي.' : 'لم ترسل نسخة من هذا المريض لدكتور آخر بعد.');
+  if (p.copyWith) $('collabEmail').value = p.copyWith;
 }
 async function createPermission(fileId, email, role) {
   return api(driveFiles + '/' + fileId + '/permissions?sendNotificationEmail=true&fields=id,emailAddress,role,type', {
@@ -1240,35 +1244,71 @@ async function writeSharedRows(sheetId) {
     body: JSON.stringify({ values: [['patientId', p.id], ['folderId', p.folderId || ''], ['ownerEmail', (profile() && profile().email) || ''], ['sharedWith', p.sharedWith || '']] })
   });
 }
+
+async function copyDriveFile(fileId, name, parentId) {
+  return api(driveFiles + '/' + fileId + '/copy?fields=id,name,parents', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, parents: [parentId] })
+  });
+}
+async function writeCopyRows(sheetId, copyPatient, copyVisits, copyImages, meta) {
+  await ensureHeaders(sheetId, 'Patients', PATIENT_HEADERS);
+  await ensureHeaders(sheetId, 'Images', IMAGE_HEADERS);
+  await ensureHeaders(sheetId, 'Visits', VISIT_HEADERS);
+  const put = (tab, rows) => api(sheetsBase + '/' + sheetId + '/values/' + encodeURIComponent(tab + '!A2') + '?valueInputOption=RAW', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ values: rows })
+  });
+  await put('Patients', [rowOf(PATIENT_HEADERS, copyPatient)]);
+  if (copyVisits.length) await put('Visits', copyVisits.map((v) => rowOf(VISIT_HEADERS, v)));
+  if (copyImages.length) await put('Images', copyImages.map((i) => rowOf(IMAGE_HEADERS, i)));
+  await api(sheetsBase + '/' + sheetId + '/values/' + encodeURIComponent('Meta!A1') + '?valueInputOption=RAW', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ values: [['patientId', copyPatient.id], ['folderId', copyPatient.folderId], ['ownerEmail', meta.ownerEmail], ['sharedWith', meta.sharedWith], ['mode', 'copy'], ['copyOf', meta.copyOf]] })
+  });
+}
 async function shareCollabPatient() {
   const p = currentPatient();
   if (!p) return;
   const email = $('collabEmail').value.trim().toLowerCase();
-  if (!validEmail(email)) { $('collabStatus').textContent = 'أدخل إيميلاً صحيحاً للدكتور الزميل.'; return; }
-  if (!navigator.onLine || !tokenValid()) { $('collabStatus').textContent = 'المشاركة التعاونية تحتاج إنترنتاً وتسجيل دخول Google بحسابك. سجل الدخول من الملف الشخصي ثم حاول مجدداً.'; return; }
+  if (!validEmail(email)) { $('collabStatus').textContent = 'أدخل إيميلاً صحيحاً للدكتور الثاني.'; return; }
+  if (!navigator.onLine || !tokenValid()) { $('collabStatus').textContent = 'إرسال النسخة يحتاج إنترنتاً وتسجيل دخول Google بحسابك. سجل الدخول من الملف الشخصي ثم حاول مجدداً.'; return; }
   if (ops.some((o) => o.entityId === p.id || visits.some((v) => v.id === o.entityId && v.patientId === p.id) || images.some((i) => i.id === o.entityId && i.patientId === p.id))) {
-    $('collabStatus').textContent = 'فيه تحديثات لهذا المريض بانتظار المزامنة. اضغط «مزامنة الآن» أولاً ثم شارك.';
+    $('collabStatus').textContent = 'فيه تحديثات لهذا المريض بانتظار المزامنة. اضغط «مزامنة الآن» أولاً ثم أرسل النسخة.';
     return;
   }
-  if (!confirm('مشاركة ملف المريض «' + p.name + '» فقط مع الدكتور:\n' + email + '\n\nسيقدر على رؤية وتعديل هذا المريض وزياراته وصوره، ولن يرى بقية مرضاك. تأكيد؟')) return;
-  $('collabStatus').textContent = 'جارٍ إنشاء ملف المريض المشترك ومشاركته…';
+  if (!confirm('إرسال نسخة مستقلة من ملف المريض «' + p.name + '» إلى الدكتور:\n' + email + '\n\nسيقدر على تعديل نسخته وزياراتها وصورها، وتعديلاته لن تغيّر ملفك الأساسي. تأكيد؟')) return;
+  $('collabStatus').textContent = 'جارٍ إنشاء نسخة مستقلة من ملف المريض وصوره…';
   try {
     const ctx = await ensureStructure();
     await ensurePatientFolder(ctx, p);
-    p.sharedWith = email;
-    p.sharedRole = 'owner';
-    p.sharedFolderId = p.folderId;
-    if (!p.sharedSheetId) {
-      p.sharedSheetId = await createSpreadsheetInFolder('مريض مشترك - ' + p.name, p.folderId, 'sharedPatient', { clinicPatientId: p.id });
+    const copyFolder = await createFolder('نسخة مريض - ' + p.name + ' - ' + email, ctx.rootId, 'patientCopy', { clinicPatientId: p.id });
+    const copyPatientId = uid();
+    const copyPatient = { ...p, id: copyPatientId, folderId: copyFolder.id, createdAt: nowIso(), updatedAt: nowIso(), deleted: 0 };
+    delete copyPatient.profileId; delete copyPatient.sharedSheetId; delete copyPatient.sharedFolderId;
+    delete copyPatient.sharedRole; delete copyPatient.sharedWith; delete copyPatient.reportFileId;
+    delete copyPatient.copySheetId; delete copyPatient.copyFolderId; delete copyPatient.copyWith;
+    const copyVisits = visits.filter((v) => v.patientId === p.id && !Number(v.deleted)).map((v) => ({ ...v, id: uid(), patientId: copyPatientId }));
+    const copyImages = [];
+    for (const img of images.filter((i) => i.patientId === p.id && !Number(i.deleted))) {
+      if (!img.fileId) throw new Error('فيه صورة لم تُرفع بعد. زامن أولاً ثم أرسل النسخة.');
+      const copied = await copyDriveFile(img.fileId, img.fileName || 'صورة مريض', copyFolder.id);
+      copyImages.push({ ...img, id: uid(), patientId: copyPatientId, fileId: copied.id, blob: null });
     }
+    const copySheetId = await createSpreadsheetInFolder('نسخة مريض - ' + p.name, copyFolder.id, 'patientCopy', { clinicPatientId: copyPatientId });
+    await writeCopyRows(copySheetId, copyPatient, copyVisits, copyImages, {
+      ownerEmail: (profile() && profile().email) || '', sharedWith: email, copyOf: p.id
+    });
+    await createPermission(copyFolder.id, email, 'writer');
+    await createPermission(copySheetId, email, 'writer');
+    // لا نربط النسخة بملفك الأساسي: لا sharedSheetId هنا، حتى لا تعود تعديلات الدكتور الثاني إليك.
+    p.copySheetId = copySheetId;
+    p.copyFolderId = copyFolder.id;
+    p.copyWith = email;
     await putOne('patients', p);
-    await writeSharedRows(p.sharedSheetId);
-    await createPermission(p.folderId, email, 'writer');
-    await createPermission(p.sharedSheetId, email, 'writer');
     renderCollabStatus();
-    $('collabStatus').textContent = 'شُورك المريض «' + p.name + '» فقط مع ' + email + '. انسخ رابط المريض المشترك وأرسله للزميل، وخليه يسجل بحساب Google نفسه وبنفس Client ID.';
+    $('collabStatus').textContent = 'أُرسلت نسخة مستقلة من «' + p.name + '» إلى ' + email + '. انسخ رابط النسخة وأرسله له، وخليه يسجل بحساب Google نفسه وبنفس Client ID.';
   } catch (e) {
-    $('collabStatus').textContent = 'تعذرت المشاركة التعاونية: ' + e.message;
+    $('collabStatus').textContent = 'تعذر إرسال النسخة: ' + e.message;
   }
 }
 function parseSharedId(value) {
@@ -1333,20 +1373,20 @@ async function syncSharedPatients(phase) {
 }
 async function importSharedPatient() {
   const sheetId = parseSharedId($('importSharedInput').value);
-  if (!sheetId) { $('importSharedStatus').textContent = 'الصق رابط مريض مشترك صحيحاً.'; return; }
-  if (!navigator.onLine || !tokenValid()) { $('importSharedStatus').textContent = 'فتح المريض المشترك يحتاج إنترنتاً وتسجيل دخول Google بالإيميل الذي شارك معه زميلك. سجل الدخول من الملف الشخصي ثم حاول مجدداً.'; return; }
-  $('importSharedStatus').textContent = 'جارٍ فتح المريض المشترك…';
+  if (!sheetId) { $('importSharedStatus').textContent = 'الصق رابط نسخة مريض صحيحاً.'; return; }
+  if (!navigator.onLine || !tokenValid()) { $('importSharedStatus').textContent = 'فتح نسخة المريض يحتاج إنترنتاً وتسجيل دخول Google بالإيميل الذي شارك معه زميلك. سجل الدخول من الملف الشخصي ثم حاول مجدداً.'; return; }
+  $('importSharedStatus').textContent = 'جارٍ فتح نسخة المريض…';
   try {
     const pRows = await readTab(sheetId, 'Patients');
-    if (!pRows.length) throw new Error('ملف المريض المشترك فارغ أو ليس ملف مريض مشترك.');
+    if (!pRows.length) throw new Error('ملف نسخة المريض فارغ أو ليس ملف نسخة مريض.');
     const remote = rowTo(PATIENT_HEADERS, pRows[0]);
-    if (!remote.id) throw new Error('ملف المريض المشترك غير صحيح.');
+    if (!remote.id) throw new Error('ملف نسخة المريض غير صحيح.');
     let metaRows = [];
     try { metaRows = await readTab(sheetId, 'Meta'); } catch (_) {}
     const meta = Object.fromEntries(metaRows.filter((r) => r[0]).map((r) => [r[0], r[1] || '']));
     let p = patients.find((x) => x.id === remote.id);
     const myEmail = ((profile() && profile().email) || '').toLowerCase();
-    const role = p && p.sharedRole === 'owner' ? 'owner' : (meta.ownerEmail && meta.ownerEmail.toLowerCase() === myEmail ? 'owner' : 'guest');
+    const role = 'guest';
     if (!p) { p = { ...remote }; patients.push(p); }
     else if ((remote.updatedAt || '') >= (p.updatedAt || '')) Object.assign(p, remote);
     Object.assign(p, {
@@ -1355,37 +1395,36 @@ async function importSharedPatient() {
       sharedFolderId: meta.folderId || remote.folderId || p.folderId || '',
       folderId: meta.folderId || remote.folderId || p.folderId || '',
       sharedRole: role,
-      sharedWith: role === 'owner' ? (meta.sharedWith || p.sharedWith || '') : (meta.ownerEmail || '')
+      sharedWith: meta.ownerEmail || ''
     });
     await putOne('patients', p);
     await pullSharedPatient(p);
     $('importSharedInput').value = '';
-    $('importSharedStatus').textContent = 'فُتح المريض المشترك «' + p.name + '». تحديثاته ستظهر عندك وعند زميلك بعد المزامنة.';
+    $('importSharedStatus').textContent = 'فُتحت نسخة المريض «' + p.name + '». تعديلاتك عليها تبقى عندك ولا تغيّر ملف الطبيب الأساسي.';
     renderList(); renderReviews(); openPatient(p.id);
   } catch (e) {
-    $('importSharedStatus').textContent = 'تعذر فتح المريض المشترك: ' + e.message + ' تأكد أنك مسجل بحساب Google الذي وصلته المشاركة وبنفس Client ID عند زميلك.';
+    $('importSharedStatus').textContent = 'تعذر فتح نسخة المريض: ' + e.message + ' تأكد أنك مسجل بحساب Google الذي وصلته النسخة وبنفس Client ID عند زميلك.';
   }
 }
 async function revokeCollabPatient() {
   const p = currentPatient();
-  if (!p || !p.sharedSheetId) { $('collabStatus').textContent = 'هذا المريض غير مشترك تعاونياً.'; return; }
-  if (p.sharedRole === 'guest') { $('collabStatus').textContent = 'أنت الزميل المستلم؛ صاحب المريض وحده يقدر يلغي المشاركة من حسابه.'; return; }
-  if (!navigator.onLine || !tokenValid()) { $('collabStatus').textContent = 'إلغاء المشاركة يحتاج إنترنتاً وتسجيل دخول Google.'; return; }
-  if (!confirm('إلغاء مشاركة المريض «' + p.name + '» مع ' + (p.sharedWith || 'الزميل') + '؟ لن يعود يقدر على فتح ملفه المشترك من Drive.')) return;
+  if (!p || !p.copySheetId) { $('collabStatus').textContent = 'لم ترسل نسخة من هذا المريض بعد.'; return; }
+  if (!navigator.onLine || !tokenValid()) { $('collabStatus').textContent = 'إلغاء الوصول يحتاج إنترنتاً وتسجيل دخول Google.'; return; }
+  if (!confirm('إلغاء وصول الدكتور ' + (p.copyWith || '') + ' إلى نسخة المريض «' + p.name + '»؟ لن يعود يقدر على فتح النسخة من Drive، لكن نسخة محلية سبق أن نزلت على جهازه لا تُمحى.' )) return;
   try {
-    for (const fileId of [p.sharedSheetId, p.sharedFolderId || p.folderId]) {
+    for (const fileId of [p.copySheetId, p.copyFolderId]) {
       if (!fileId) continue;
       const perms = await listPermissions(fileId);
-      for (const perm of perms.filter((x) => !p.sharedWith || (x.emailAddress || '').toLowerCase() === p.sharedWith.toLowerCase())) {
+      for (const perm of perms.filter((x) => !p.copyWith || (x.emailAddress || '').toLowerCase() === p.copyWith.toLowerCase())) {
         await api(driveFiles + '/' + fileId + '/permissions/' + perm.id, { method: 'DELETE' });
       }
     }
-    p.sharedWith = '';
+    p.copyWith = '';
     await putOne('patients', p);
     renderCollabStatus();
-    $('collabStatus').textContent = 'أُلغيت مشاركة الزميل. ملف المريض المشترك باقٍ عندك، وتقدر تشاركه من جديد لاحقاً.';
+    $('collabStatus').textContent = 'أُلغي وصول الدكتور إلى النسخة. ملفك الأساسي لم يتغير.';
   } catch (e) {
-    $('collabStatus').textContent = 'تعذر إلغاء المشاركة: ' + e.message;
+    $('collabStatus').textContent = 'تعذر إلغاء الوصول: ' + e.message;
   }
 }
 
@@ -1635,8 +1674,8 @@ function bind() {
   $('importSharedBtn').addEventListener('click', importSharedPatient);
   $('copyCollabLinkBtn').addEventListener('click', async () => {
     const p = currentPatient();
-    if (!p || !p.sharedSheetId) { $('collabStatus').textContent = 'شارك المريض مع الزميل أولاً، بعدها انسخ الرابط.'; return; }
-    try { await navigator.clipboard.writeText(collabLink(p)); $('collabStatus').textContent = 'نُسخ رابط المريض المشترك. أرسله للزميل فقط، فهو لا يعمل إلا بحساب Google الذي شاركت معه.'; }
+    if (!p || !(p.copySheetId || p.sharedSheetId)) { $('collabStatus').textContent = 'أرسل النسخة للدكتور أولاً، بعدها انسخ الرابط.'; return; }
+    try { await navigator.clipboard.writeText(collabLink(p)); $('collabStatus').textContent = 'نُسخ رابط النسخة. أرسله للدكتور فقط، فهو لا يعمل إلا بحساب Google الذي أرسلت له النسخة.'; }
     catch (_) { $('collabStatus').textContent = collabLink(p); }
   });
   $('shareReportDriveBtn').addEventListener('click', shareReportOnDrive);

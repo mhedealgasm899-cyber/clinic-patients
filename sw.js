@@ -1,4 +1,4 @@
-const CACHE = 'clinic-patients-v18';
+const CACHE = 'clinic-patients-v19';
 const ASSETS = ['./', 'index.html', 'privacy.html', 'admin.html', 'admin.js', 'supabase-config.js', 'styles.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 const SUPABASE_CDN_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
 
@@ -51,8 +51,8 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       }).catch(() => cached);
-      if (cached) return cached;
       return network.catch(() => {
+        if (cached) return cached;
         if (event.request.mode !== 'navigate') return Response.error();
         if (url.pathname.endsWith('/admin.html')) return caches.match('admin.html');
         if (url.pathname.endsWith('/privacy.html')) return caches.match('privacy.html');

@@ -112,3 +112,9 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}.whatsapp-btn{
 .top-actions{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px;width:100%;flex-wrap:nowrap}
 .top-actions .btn{min-width:0;width:100%;height:52px;padding:4px 2px;font-size:11px;line-height:1.2;text-align:center;justify-content:center;white-space:normal}
 @media(min-width:700px){.top-actions .btn{font-size:14px;height:46px}}
+
+
+/* التنقل السفلي: المرضى والمراجعات فقط */
+.main-nav{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.main-nav .btn{width:100%;height:52px}
+#navNotificationsBtn,#navProfileBtn{display:none!important}

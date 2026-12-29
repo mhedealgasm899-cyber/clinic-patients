@@ -54,3 +54,16 @@ hr{border:0;border-top:1px solid var(--border);margin:18px 0}
 @media print{.topbar,.main-nav,main,footer{display:none!important}}
 
 a.btn{text-decoration:none;display:inline-flex;align-items:center}.whatsapp-btn{background:#128c4a}.whatsapp-btn:hover{background:#0d6e39}
+
+.auth-gate{position:fixed;inset:0;z-index:50;overflow:auto;background:linear-gradient(160deg,#084f47,#0b6e63 55%,#e7efed);padding:18px 12px}
+.auth-card{max-width:760px;margin:24px auto;background:#fff;border-radius:18px;padding:22px;box-shadow:0 12px 36px rgba(0,0,0,.22)}
+.auth-card h1{margin:0 0 6px;color:var(--main-dark)}
+.auth-card h2{margin:18px 0 4px;color:var(--main-dark)}
+.auth-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 4px}
+.auth-submit{width:100%;margin-top:14px;padding:13px}
+.auth-message{min-height:24px;color:var(--danger);font-weight:700}
+.existing-accounts{display:grid;gap:8px;margin-top:16px}
+.existing-account{text-align:right;background:#f2f8f7;color:var(--main-dark);border:1px solid var(--border)}
+.recovery-box{border:2px dashed var(--main);background:#f2f8f7;border-radius:14px;padding:16px;margin-top:18px}
+.recovery-box code{display:block;text-align:center;font-size:24px;font-weight:800;letter-spacing:2px;padding:14px;background:#fff;border-radius:10px;direction:ltr}
+[hidden]{display:none!important}

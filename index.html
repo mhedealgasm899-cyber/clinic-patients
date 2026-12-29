@@ -11,6 +11,63 @@
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
+<section id="authGate" class="auth-gate" aria-labelledby="authTitle">
+  <div class="auth-card">
+    <h1 id="authTitle">تطبيق مرضى العيادة</h1>
+    <p class="hint">كل دكتور ينشئ حسابه ببياناته، وبيانات مرضاه معزولة عن بقية الأطباء. لا تُدخل كلمة سر Google هنا؛ كلمة السر هذه لدخول التطبيق على هذا الجهاز فقط.</p>
+    <div class="auth-tabs" role="tablist">
+      <button id="showSignupBtn" class="btn" type="button">إنشاء حساب</button>
+      <button id="showLoginBtn" class="btn secondary" type="button">عندي حساب</button>
+      <button id="showResetBtn" class="btn secondary" type="button">نسيت كلمة السر</button>
+    </div>
+
+    <form id="signupForm" autocomplete="on">
+      <h2 id="signupTitle">إنشاء حساب دكتور</h2>
+      <label>اسم الدكتور *<input id="signupName" type="text" autocomplete="name" required placeholder="الاسم الكامل"></label>
+      <label>الاختصاص *<input id="signupSpecialty" type="text" required placeholder="مثال: أمراض جهاز الهضم والكبد"></label>
+      <label>العنوان *<input id="signupAddress" type="text" autocomplete="street-address" required placeholder="المدينة والحي أو عنوان العيادة"></label>
+      <div class="grid2">
+        <label>رقم التواصل *<input id="signupPhone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="09xxxxxxxx"></label>
+        <label>الإيميل *<input id="signupEmail" type="email" dir="ltr" autocomplete="email" required placeholder="name@gmail.com"></label>
+      </div>
+      <div class="grid2">
+        <label>كلمة سر التطبيق *<input id="signupPassword" type="password" autocomplete="new-password" minlength="8" required placeholder="8 أحرف على الأقل"></label>
+        <label>تأكيد كلمة السر *<input id="signupPassword2" type="password" autocomplete="new-password" minlength="8" required></label>
+      </div>
+      <p class="hint">استخدم إيميل Google الخاص بالدكتور، لأن بياناته وصوره ستُزامَن إلى Sheets وDrive هذا الحساب بعد تسجيل دخول Google من الإعدادات.</p>
+      <button id="signupSubmitBtn" class="btn auth-submit" type="submit">إنشاء الحساب والدخول</button>
+    </form>
+
+    <form id="loginForm" hidden autocomplete="on">
+      <h2>الدخول إلى حساب الدكتور</h2>
+      <label>الإيميل *<input id="loginEmail" type="email" dir="ltr" autocomplete="email" required placeholder="name@gmail.com"></label>
+      <label>كلمة سر التطبيق *<input id="loginPassword" type="password" autocomplete="current-password" required></label>
+      <button class="btn auth-submit" type="submit">دخول</button>
+      <div id="existingAccounts" class="existing-accounts"></div>
+    </form>
+
+    <form id="resetForm" hidden autocomplete="off">
+      <h2>إعادة تعيين كلمة السر</h2>
+      <p class="hint">أدخل إيميل الحساب ورمز الاسترداد الذي ظهر عند إنشاء الحساب، ثم اختر كلمة سر جديدة. بعد نجاح إعادة التعيين سيظهر رمز استرداد جديد.</p>
+      <label>الإيميل *<input id="resetEmail" type="email" dir="ltr" autocomplete="email" required placeholder="name@gmail.com"></label>
+      <label>رمز الاسترداد *<input id="resetCode" type="text" dir="ltr" required placeholder="XXXX-XXXX-XXXX"></label>
+      <div class="grid2">
+        <label>كلمة السر الجديدة *<input id="resetPassword" type="password" autocomplete="new-password" minlength="8" required></label>
+        <label>تأكيد كلمة السر الجديدة *<input id="resetPassword2" type="password" autocomplete="new-password" minlength="8" required></label>
+      </div>
+      <button class="btn auth-submit" type="submit">إعادة تعيين كلمة السر</button>
+    </form>
+
+    <div id="recoveryBox" class="recovery-box" hidden>
+      <h2>احفظ رمز الاسترداد</h2>
+      <p>هذا الرمز يظهر مرة واحدة، وبه تعيد تعيين كلمة السر إذا نسيتها. احفظه بمكان آمن ولا تشاركه مع أحد.</p>
+      <code id="recoveryCodeText" dir="ltr"></code>
+      <div class="row"><button id="copyRecoveryBtn" class="btn secondary" type="button">نسخ الرمز</button><button id="continueAfterRecoveryBtn" class="btn" type="button">حفظته، متابعة</button></div>
+    </div>
+    <p id="authMessage" class="auth-message" role="status"></p>
+    <button id="cancelAuthBtn" class="btn secondary" type="button" hidden>إلغاء والعودة للتطبيق</button>
+  </div>
+</section>
 <header class="topbar">
   <div>
     <h1 id="doctorTitle">تطبيق مرضى العيادة</h1>
@@ -19,9 +76,6 @@
     <p id="statusLine" class="status">جارٍ التحميل…</p>
   </div>
   <div class="top-actions">
-    <label class="profile-picker">الدكتور الحالي
-      <select id="profileSelect"></select>
-    </label>
     <button id="installBtn" class="btn secondary" hidden>تثبيت التطبيق</button>
     <button id="syncBtn" class="btn">مزامنة الآن</button>
     <a class="btn whatsapp-btn" href="https://wa.me/963958410263?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%D9%8B%D8%8C%20%D8%A3%D8%AA%D9%88%D8%A7%D8%B5%D9%84%20%D9%85%D8%B9%D9%83%20%D8%A8%D8%AE%D8%B5%D9%88%D8%B5%20%D8%AA%D8%B7%D8%A8%D9%8A%D9%82%20%D9%85%D8%B1%D8%B6%D9%89%20%D8%A7%D9%84%D8%B9%D9%8A%D8%A7%D8%AF%D8%A9." target="_blank" rel="noopener">التواصل مع المطور</a>
@@ -51,6 +105,9 @@
       <label>هاتف العيادة / الدكتور
         <input id="profilePhone" type="tel" inputmode="tel" placeholder="09xxxxxxxx">
       </label>
+      <label>إيميل الدكتور
+        <input id="profileEmail" type="email" dir="ltr" placeholder="name@gmail.com">
+      </label>
     </div>
     <label>العنوان
       <input id="profileAddress" type="text" placeholder="المدينة والحي أو العنوان">
@@ -61,7 +118,8 @@
     <p class="hint">لا يوجد Client Secret في هذا التطبيق ولا تحتاجه أبداً. الطريق الأبسط: مشروع Google Cloud وClient ID خاص بكل دكتور، بحسب دليل التركيب.</p>
     <div class="row">
       <button id="saveProfileBtn" class="btn">حفظ ملف الدكتور</button>
-      <button id="newProfileBtn" class="btn secondary">+ دكتور جديد</button>
+      <button id="newProfileBtn" class="btn secondary">+ إنشاء حساب دكتور جديد</button>
+      <button id="exitAccountBtn" class="btn secondary">الخروج من حساب الدكتور</button>
       <button id="loginBtn" class="btn">تسجيل الدخول بحساب هذا الدكتور</button>
       <button id="logoutBtn" class="btn danger-outline">تسجيل الخروج</button>
     </div>

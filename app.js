@@ -71,7 +71,10 @@ const delOne = (name, key) => store(name, 'readwrite', (s) => s.delete(key));
 
 /* ---------- ملفات الأطباء والحالة ---------- */
 let profiles = [];
-let currentProfileId = localStorage.getItem('clinicCurrentProfileId') || DEFAULT_PROFILE_ID;
+let currentProfileId = localStorage.getItem('clinicCurrentProfileId') || '';
+let enteredProfileId = sessionStorage.getItem('clinicEnteredProfileId') || '';
+let pendingRecoveryProfileId = '';
+let claimProfileId = '';
 let patients = [];
 let images = [];
 let visits = [];
@@ -97,6 +100,7 @@ function defaultProfile() {
     clinic: 'عيادة الدكتور رعد فوزي الفرج',
     address: 'دير الزور - جانب نادي الضباط (المصرف العقاري سابقاً)',
     phone: '0999530942',
+    email: '',
     clientId: localStorage.getItem('clinicClientId') || '',
     createdAt: nowIso(), updatedAt: nowIso()
   };
@@ -135,12 +139,25 @@ function refreshStatus() {
 async function ensureProfiles() {
   profiles = await getAll('profiles');
   if (!profiles.length) {
-    const d = defaultProfile();
-    await putOne('profiles', d);
-    profiles = [d];
+    // لا حساب افتراضياً لزائر جديد: تظهر شاشة إنشاء الحساب.
+    // الاستثناء الوحيد سجلات قديمة دون profileId من النسخة الأولى، حتى لا تضيع.
+    let hasLegacy = false;
+    for (const name of ['patients', 'images', 'visits', 'ops']) {
+      if ((await getAll(name)).some((r) => !r.profileId)) { hasLegacy = true; break; }
+    }
+    if (hasLegacy) {
+      const d = defaultProfile();
+      await putOne('profiles', d);
+      profiles = [d];
+    }
   }
-  if (!profiles.some((p) => p.id === currentProfileId)) currentProfileId = profiles[0].id;
-  localStorage.setItem('clinicCurrentProfileId', currentProfileId);
+  if (!profiles.some((p) => p.id === currentProfileId)) currentProfileId = profiles.length ? profiles[0].id : '';
+  if (currentProfileId) localStorage.setItem('clinicCurrentProfileId', currentProfileId);
+  else localStorage.removeItem('clinicCurrentProfileId');
+  if (!profiles.some((p) => p.id === enteredProfileId)) {
+    enteredProfileId = '';
+    sessionStorage.removeItem('clinicEnteredProfileId');
+  }
 }
 
 /* ترحيل سجلات النسخة الأولى (دون profileId) إلى ملف الدكتور رعد الافتراضي */
@@ -156,6 +173,8 @@ async function migrateLegacy() {
 async function loadLocal() {
   await ensureProfiles();
   await migrateLegacy();
+  renderAuthGate();
+  if (!profile() || enteredProfileId !== currentProfileId) return;
   const mine = (r) => r.profileId === currentProfileId;
   patients = (await getAll('patients')).filter(mine);
   images = (await getAll('images')).filter(mine);
@@ -224,12 +243,9 @@ function phoneButtons(phone) {
 function renderProfileUi() {
   const p = profile();
   if (!p) return;
-  $('profileSelect').innerHTML = profiles
-    .slice().sort((a, b) => a.name.localeCompare(b.name, 'ar'))
-    .map((x) => '<option value="' + esc(x.id) + '"' + (x.id === currentProfileId ? ' selected' : '') + '>د. ' + esc(x.name) + '</option>').join('');
   $('doctorTitle').textContent = p.clinic || ('عيادة الدكتور ' + p.name);
   $('doctorLine1').textContent = p.specialty || '';
-  $('doctorLine2').innerHTML = esc(p.address || '') + (p.phone ? ' · <a href="tel:+' + esc(phoneIntl(p.phone)) + '">' + esc(p.phone) + '</a>' : '');
+  $('doctorLine2').innerHTML = esc(p.address || '') + (p.phone ? ' · <a href="tel:+' + esc(phoneIntl(p.phone)) + '">' + esc(p.phone) + '</a>' : '') + (p.email ? ' · <span dir="ltr">' + esc(p.email) + '</span>' : '');
   $('footerLine').textContent = 'بيانات كل دكتور في حساب Google الخاص به فقط. لا تشارك مجلد التطبيق علناً.';
   document.title = APP_NAME + ' - د. ' + p.name;
   $('profileName').value = p.name || '';
@@ -237,12 +253,15 @@ function renderProfileUi() {
   $('profileClinic').value = p.clinic || '';
   $('profileAddress').value = p.address || '';
   $('profilePhone').value = p.phone || '';
+  $('profileEmail').value = p.email || '';
   $('clientIdInput').value = p.clientId || '';
 }
 
 async function switchProfile(id) {
   if (id === currentProfileId) return;
   currentProfileId = id;
+  enteredProfileId = id;
+  sessionStorage.setItem('clinicEnteredProfileId', id);
   localStorage.setItem('clinicCurrentProfileId', id);
   currentPatientId = null;
   driveCtx = null;
@@ -259,13 +278,17 @@ async function saveProfile() {
   const p = profile();
   if (!p) return;
   const name = $('profileName').value.trim();
+  const email = $('profileEmail').value.trim().toLowerCase();
   if (!name) { setStatus('اسم الدكتور مطلوب.'); return; }
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setStatus('إيميل الدكتور غير صحيح.'); return; }
+  if (email && profiles.some((x) => x.id !== p.id && (x.email || '').toLowerCase() === email)) { setStatus('هذا الإيميل مستخدم لحساب دكتور آخر على هذا الجهاز.'); return; }
   Object.assign(p, {
     name,
     specialty: $('profileSpecialty').value.trim(),
     clinic: $('profileClinic').value.trim(),
     address: $('profileAddress').value.trim(),
     phone: $('profilePhone').value.trim(),
+    email,
     clientId: $('clientIdInput').value.trim(),
     updatedAt: nowIso()
   });
@@ -276,18 +299,191 @@ async function saveProfile() {
   setStatus('حُفظ ملف الدكتور ' + p.name + ' وClient ID الخاص به على هذا الجهاز. سجل الدخول بحسابه للمزامنة.');
 }
 
-async function newProfile() {
-  const name = prompt('اسم الدكتور الجديد:');
-  if (!name || !name.trim()) return;
-  const p = {
-    id: 'doctor-' + uid(), name: name.trim(), specialty: '', clinic: 'عيادة الدكتور ' + name.trim(),
-    address: '', phone: '', clientId: '', createdAt: nowIso(), updatedAt: nowIso()
+/* ---------- حساب الدكتور: إنشاء ودخول وإعادة تعيين ----------
+   كلمة سر التطبيق ورمز الاسترداد لا يُحفظان كنص صريح أبداً، بل بصمة PBKDF2 مع ملح عشوائي.
+   هذا الحساب على هذا الجهاز؛ المزامنة بين الأجهزة تتم بتسجيل دخول Google الخاص بالدكتور. */
+const validEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+const normalizeRecoveryCode = (code) => String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+function bytesToB64(bytes) {
+  let bin = '';
+  bytes.forEach((b) => { bin += String.fromCharCode(b); });
+  return btoa(bin);
+}
+function b64ToBytes(b64) {
+  const bin = atob(b64 || '');
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+async function makeSecretHash(secret) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iterations = 150000;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, key, 256);
+  return { salt: bytesToB64(salt), hash: bytesToB64(new Uint8Array(bits)), iterations };
+}
+async function verifySecret(secret, stored) {
+  if (!stored || !stored.salt || !stored.hash) return false;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: b64ToBytes(stored.salt), iterations: stored.iterations || 150000, hash: 'SHA-256' }, key, 256);
+  const actual = bytesToB64(new Uint8Array(bits));
+  let diff = actual.length ^ stored.hash.length;
+  for (let i = 0; i < Math.min(actual.length, stored.hash.length); i++) diff |= actual.charCodeAt(i) ^ stored.hash.charCodeAt(i);
+  return diff === 0;
+}
+function generateRecoveryCode() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  const raw = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+  return raw.slice(0, 4) + '-' + raw.slice(4, 8) + '-' + raw.slice(8, 12);
+}
+function authMessage(msg) { $('authMessage').textContent = msg || ''; }
+function showAuthForm(which) {
+  $('signupForm').hidden = which !== 'signup';
+  $('loginForm').hidden = which !== 'login';
+  $('resetForm').hidden = which !== 'reset';
+  $('recoveryBox').hidden = true;
+  $('showSignupBtn').className = 'btn' + (which === 'signup' ? '' : ' secondary');
+  $('showLoginBtn').className = 'btn' + (which === 'login' ? '' : ' secondary');
+  $('showResetBtn').className = 'btn' + (which === 'reset' ? '' : ' secondary');
+  authMessage('');
+}
+function renderAuthGate() {
+  const entered = profile() && enteredProfileId === currentProfileId;
+  $('authGate').hidden = !!entered;
+  $('cancelAuthBtn').hidden = !entered;
+  if (entered) return;
+  $('existingAccounts').innerHTML = profiles.length
+    ? '<p class="hint">حسابات موجودة على هذا الجهاز، اضغط الحساب لملء إيميله:</p>' + profiles
+      .slice().sort((a, b) => a.name.localeCompare(b.name, 'ar'))
+      .map((x) => '<button type="button" class="btn existing-account" data-account-id="' + esc(x.id) + '" data-account-email="' + esc(x.email || '') + '">د. ' + esc(x.name) +
+        (x.specialty ? ' — ' + esc(x.specialty) : '') + (x.email ? '<br><span dir="ltr">' + esc(x.email) + '</span>' : '<br>يحتاج إكمال الإيميل وكلمة السر') + '</button>').join('')
+    : '<p class="hint">لا حساب على هذا الجهاز بعد. أنشئ حساب الدكتور أولاً.</p>';
+  document.querySelectorAll('[data-account-id]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const x = profiles.find((p) => p.id === el.dataset.accountId);
+      if (x && (!x.email || !x.passwordHash)) {
+        claimProfileId = x.id;
+        $('signupTitle').textContent = 'إكمال حساب الدكتور ' + x.name;
+        $('signupSubmitBtn').textContent = 'حفظ الحساب والدخول';
+        $('signupName').value = x.name || '';
+        $('signupSpecialty').value = x.specialty || '';
+        $('signupAddress').value = x.address || '';
+        $('signupPhone').value = x.phone || '';
+        $('signupEmail').value = x.email || '';
+        showAuthForm('signup');
+        authMessage('هذا حساب من النسخة القديمة. أكمل الإيميل وكلمة السر، وبيانات مرضاه المحفوظة ستبقى كما هي.');
+        return;
+      }
+      $('loginEmail').value = el.dataset.accountEmail || '';
+      $('loginPassword').focus();
+    });
+  });
+  showAuthForm(profiles.length ? 'login' : 'signup');
+}
+async function enterProfile(id, openSettings) {
+  currentProfileId = id;
+  enteredProfileId = id;
+  sessionStorage.setItem('clinicEnteredProfileId', id);
+  localStorage.setItem('clinicCurrentProfileId', id);
+  currentPatientId = null;
+  driveCtx = null;
+  tokenClient = null; tokenClientProfileId = '';
+  show('list');
+  await loadLocal();
+  if (openSettings) $('settingsPanel').hidden = false;
+  maybeSync();
+}
+async function createAccount(e) {
+  e.preventDefault();
+  const name = $('signupName').value.trim();
+  const specialty = $('signupSpecialty').value.trim();
+  const address = $('signupAddress').value.trim();
+  const phone = $('signupPhone').value.trim();
+  const email = $('signupEmail').value.trim().toLowerCase();
+  const password = $('signupPassword').value;
+  const password2 = $('signupPassword2').value;
+  if (!name || !specialty || !address || !phone || !email) { authMessage('املأ الاسم والاختصاص والعنوان ورقم التواصل والإيميل.'); return; }
+  if (!validEmail(email)) { authMessage('الإيميل غير صحيح.'); return; }
+  if (phoneDigits(phone).length < 7) { authMessage('رقم التواصل غير صحيح.'); return; }
+  if (profiles.some((x) => x.id !== claimProfileId && (x.email || '').toLowerCase() === email)) { authMessage('هذا الإيميل له حساب على هذا الجهاز. ادخل من «عندي حساب».'); return; }
+  if (password.length < 8) { authMessage('كلمة السر يجب أن تكون 8 أحرف على الأقل.'); return; }
+  if (password !== password2) { authMessage('كلمتا السر غير متطابقتين.'); return; }
+  const recoveryCode = generateRecoveryCode();
+  const claimed = profiles.find((x) => x.id === claimProfileId);
+  const p = claimed || {
+    id: 'doctor-' + uid(), clinic: 'عيادة الدكتور ' + name,
+    clientId: '', createdAt: nowIso()
   };
+  Object.assign(p, {
+    name, specialty, address, phone, email, updatedAt: nowIso(),
+    passwordHash: await makeSecretHash(password),
+    recoveryHash: await makeSecretHash(normalizeRecoveryCode(recoveryCode))
+  });
+  if (!p.clinic) p.clinic = 'عيادة الدكتور ' + name;
   await putOne('profiles', p);
-  profiles.push(p);
-  await switchProfile(p.id);
-  $('settingsPanel').hidden = false;
-  setStatus('أُنشئ ملف الدكتور ' + p.name + '. أكمل اختصاصه وعنوانه وهاتفه وClient ID الخاص بحسابه، ثم سجل الدخول بحساب Google الخاص به.');
+  if (!claimed) profiles.push(p);
+  claimProfileId = '';
+  pendingRecoveryProfileId = p.id;
+  $('signupForm').reset();
+  $('signupForm').hidden = true;
+  $('loginForm').hidden = true;
+  $('resetForm').hidden = true;
+  $('recoveryCodeText').textContent = recoveryCode;
+  $('recoveryBox').hidden = false;
+  authMessage('أُنشئ حساب الدكتور ' + name + ' على هذا الجهاز.');
+}
+async function loginAccount(e) {
+  e.preventDefault();
+  const email = $('loginEmail').value.trim().toLowerCase();
+  const password = $('loginPassword').value;
+  const p = profiles.find((x) => (x.email || '').toLowerCase() === email);
+  if (!p) { authMessage('لا حساب بهذا الإيميل على هذا الجهاز. أنشئ حساباً جديداً أو تأكد من الإيميل.'); return; }
+  if (!p.passwordHash) { authMessage('هذا الحساب من النسخة القديمة وبلا كلمة سر. أنشئ حساباً جديداً بنفس البيانات، أو تواصل مع المطور.'); return; }
+  if (!(await verifySecret(password, p.passwordHash))) { authMessage('كلمة السر غير صحيحة. إذا نسيتها اضغط «نسيت كلمة السر».'); return; }
+  $('loginForm').reset();
+  await enterProfile(p.id, false);
+  setStatus('مرحباً بالدكتور ' + p.name + '.');
+}
+async function resetPassword(e) {
+  e.preventDefault();
+  const email = $('resetEmail').value.trim().toLowerCase();
+  const code = normalizeRecoveryCode($('resetCode').value);
+  const password = $('resetPassword').value;
+  const password2 = $('resetPassword2').value;
+  const p = profiles.find((x) => (x.email || '').toLowerCase() === email);
+  if (!p) { authMessage('لا حساب بهذا الإيميل على هذا الجهاز.'); return; }
+  if (!p.recoveryHash) { authMessage('هذا الحساب بلا رمز استرداد. تواصل مع المطور.'); return; }
+  if (!(await verifySecret(code, p.recoveryHash))) { authMessage('رمز الاسترداد غير صحيح.'); return; }
+  if (password.length < 8) { authMessage('كلمة السر الجديدة يجب أن تكون 8 أحرف على الأقل.'); return; }
+  if (password !== password2) { authMessage('كلمتا السر الجديدتان غير متطابقتين.'); return; }
+  const recoveryCode = generateRecoveryCode();
+  p.passwordHash = await makeSecretHash(password);
+  p.recoveryHash = await makeSecretHash(normalizeRecoveryCode(recoveryCode));
+  p.updatedAt = nowIso();
+  await putOne('profiles', p);
+  pendingRecoveryProfileId = p.id;
+  $('resetForm').reset();
+  $('signupForm').hidden = true;
+  $('loginForm').hidden = true;
+  $('resetForm').hidden = true;
+  $('recoveryCodeText').textContent = recoveryCode;
+  $('recoveryBox').hidden = false;
+  authMessage('أُعيد تعيين كلمة سر الدكتور ' + p.name + ' بنجاح.');
+}
+async function newProfile() {
+  enteredProfileId = '';
+  sessionStorage.removeItem('clinicEnteredProfileId');
+  renderAuthGate();
+  showAuthForm('signup');
+  $('cancelAuthBtn').hidden = false;
+}
+async function exitAccount() {
+  enteredProfileId = '';
+  sessionStorage.removeItem('clinicEnteredProfileId');
+  clearToken();
+  driveCtx = null;
+  renderAuthGate();
+  showAuthForm(profiles.length ? 'login' : 'signup');
 }
 
 /* ---------- الواجهة: المرضى ---------- */
@@ -625,7 +821,7 @@ function buildReportHtml(p) {
     '</style></head><body>' +
     '<header><h1>' + esc(d.clinic || ('عيادة الدكتور ' + (d.name || ''))) + '</h1>' +
     '<div>الدكتور ' + esc(d.name || '') + (d.specialty ? ' — ' + esc(d.specialty) : '') + '</div>' +
-    '<div>' + esc(d.address || '') + (d.phone ? ' · ' + esc(d.phone) : '') + '</div></header>' +
+     '<div>' + esc(d.address || '') + (d.phone ? ' · ' + esc(d.phone) : '') + (d.email ? ' · ' + esc(d.email) : '') + '</div></header>' +
     '<h2>بيانات المريض</h2><table>' +
     '<tr><td><b>الاسم</b></td><td>' + esc(p.name) + '</td></tr>' +
     '<tr><td><b>العمر</b></td><td>' + esc(displayAge(p)) + '</td></tr>' +
@@ -1138,7 +1334,7 @@ function exportJson() {
   const data = {
     exportedAt: nowIso(),
     app: APP_NAME,
-    doctor: { name: d.name, specialty: d.specialty, clinic: d.clinic, address: d.address, phone: d.phone },
+    doctor: { name: d.name, specialty: d.specialty, clinic: d.clinic, address: d.address, phone: d.phone, email: d.email || '' },
     patients: patients.map((p) => ({ ...p })),
     visits: visits.map((v) => ({ ...v })),
     images: images.map((i) => {
@@ -1157,9 +1353,28 @@ function exportJson() {
 /* ---------- بدء التشغيل ---------- */
 function bind() {
   $('settingsBtn').addEventListener('click', () => { $('settingsPanel').hidden = !$('settingsPanel').hidden; });
-  $('profileSelect').addEventListener('change', (e) => switchProfile(e.target.value));
   $('saveProfileBtn').addEventListener('click', saveProfile);
   $('newProfileBtn').addEventListener('click', newProfile);
+  $('exitAccountBtn').addEventListener('click', exitAccount);
+  $('showSignupBtn').addEventListener('click', () => { claimProfileId = ''; $('signupTitle').textContent = 'إنشاء حساب دكتور'; $('signupSubmitBtn').textContent = 'إنشاء الحساب والدخول'; showAuthForm('signup'); });
+  $('showLoginBtn').addEventListener('click', () => showAuthForm('login'));
+  $('showResetBtn').addEventListener('click', () => showAuthForm('reset'));
+  $('signupForm').addEventListener('submit', createAccount);
+  $('loginForm').addEventListener('submit', loginAccount);
+  $('resetForm').addEventListener('submit', resetPassword);
+  $('copyRecoveryBtn').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('recoveryCodeText').textContent); authMessage('نُسخ رمز الاسترداد. احفظه بمكان آمن.'); }
+    catch (_) { authMessage('انسخ رمز الاسترداد يدوياً واحفظه بمكان آمن.'); }
+  });
+  $('continueAfterRecoveryBtn').addEventListener('click', async () => {
+    const id = pendingRecoveryProfileId;
+    pendingRecoveryProfileId = '';
+    $('recoveryCodeText').textContent = '';
+    if (id) { await enterProfile(id, true); setStatus('أنت داخل حسابك. أكمل إعداد Google من الإعدادات للمزامنة، أو ابدأ بإضافة مريض وهمي للتجربة.'); }
+  });
+  $('cancelAuthBtn').addEventListener('click', async () => {
+    if (profile()) await enterProfile(currentProfileId, false);
+  });
   $('loginBtn').addEventListener('click', requestLogin);
   $('logoutBtn').addEventListener('click', () => {
     if (accessToken && window.google && google.accounts) google.accounts.oauth2.revoke(accessToken, () => {});

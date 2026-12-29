@@ -1105,38 +1105,34 @@ async function uploadImageFile(ctx, img, patient) {
   img.thumbnailLink = data.thumbnailLink || '';
 }
 
-/* ---------- مشاركة Drive لبريد محدد فقط ---------- */
+/* ---------- رابط قراءة فقط للمريض دون بريد ---------- */
 function shareReady(p) {
   if (!navigator.onLine) { $('shareStatus').textContent = 'المشاركة تحتاج إنترنتاً. اتصل ثم حاول مجدداً.'; return false; }
   if (!tokenValid()) { $('shareStatus').textContent = 'المشاركة تحتاج تسجيل دخول بحساب الدكتور الحالي. سجل الدخول من الملف الشخصي ثم حاول مجدداً.'; return false; }
   if (!p.folderId) { $('shareStatus').textContent = 'مجلد هذا المريض غير مزامَن بعد على Drive. اضغط «مزامنة الآن» أولاً ثم شارك.'; return false; }
   return true;
 }
-function shareEmailValue() {
-  const email = $('shareEmail').value.trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    $('shareStatus').textContent = 'أدخل بريداً صحيحاً للمريض أو الدكتور الثاني.';
-    return '';
-  }
-  return email;
-}
-async function createReaderPermission(fileId, email) {
-  return api(driveFiles + '/' + fileId + '/permissions?sendNotificationEmail=true&fields=id,emailAddress,role,type', {
+async function createAnyoneReaderPermission(fileId) {
+  return api(driveFiles + '/' + fileId + '/permissions?fields=id,role,type', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ type: 'user', role: 'reader', emailAddress: email })
+    body: JSON.stringify({ type: 'anyone', role: 'reader', allowFileDiscovery: false })
   });
 }
 function showPatientShareLink(link) {
+  const p = currentPatient();
   $('patientShareLink').value = link;
   $('patientShareLinkRow').hidden = false;
+  const wa = $('whatsappPatientShareLink');
+  if (p && p.phone) {
+    wa.href = 'https://wa.me/' + phoneIntl(p.phone) + '?text=' + encodeURIComponent('مرحباً، هذا رابط ملفك الطبي للقراءة فقط: ' + link);
+    wa.hidden = false;
+  } else wa.hidden = true;
 }
 async function shareReportOnDrive() {
   const p = currentPatient();
   if (!p || !shareReady(p)) return;
-  const email = shareEmailValue();
-  if (!email) return;
-  if (!confirm('مشاركة تقرير المريض «' + p.name + '» فقط (دون مجلد الصور) بصلاحية قراءة مع البريد:\n' + email + '\n\nسيصل المستلم إشعار من Google. تأكيد؟')) return;
-  $('shareStatus').textContent = 'جارٍ رفع التقرير إلى مجلد المريض ومشاركته…';
+  if (!confirm('إنشاء رابط تقرير المريض «' + p.name + '» بصلاحية قراءة فقط؟\n\nأي شخص يصله الرابط يقدر يفتحه ويحوّله لغيره. تقدر تلغي الرابط لاحقاً. تأكيد؟')) return;
+  $('shareStatus').textContent = 'جارٍ رفع التقرير وإنشاء رابط المريض…';
   try {
     const ctx = await ensureStructure();
     await ensurePatientFolder(ctx, p);
@@ -1146,8 +1142,8 @@ async function shareReportOnDrive() {
     }, new Blob([buildReportHtml(p)], { type: 'text/html;charset=utf-8' }), 'text/html');
     p.reportFileId = data.id;
     await putOne('patients', p);
-    await createReaderPermission(data.id, email);
-    $('shareStatus').textContent = 'شُورك التقرير فقط مع ' + email + ' بصلاحية قراءة. انسخ الرابط تحت وأرسله للمريض، وسيفتحه ببريده هذا فقط. لم يُشارك مجلد الصور.';
+    await createAnyoneReaderPermission(data.id);
+    $('shareStatus').textContent = 'صار رابط التقرير جاهزاً بصلاحية قراءة فقط ودون بريد. انسخه أو ابعته واتساب للمريض. لم يُشارك مجلد الصور.';
     showPatientShareLink('https://drive.google.com/file/d/' + data.id + '/view?usp=sharing');
     listShares();
   } catch (e) {
@@ -1157,13 +1153,11 @@ async function shareReportOnDrive() {
 async function shareFolderOnDrive() {
   const p = currentPatient();
   if (!p || !shareReady(p)) return;
-  const email = shareEmailValue();
-  if (!email) return;
-  if (!confirm('تحذير: مشاركة مجلد صور المريض «' + p.name + '» كاملاً بصلاحية قراءة مع:\n' + email + '\n\nسيرى المستلم كل الصور الحالية والمستقبلية في هذا المجلد، وليس التقرير فقط. تأكيد؟')) return;
-  $('shareStatus').textContent = 'جارٍ مشاركة مجلد الصور…';
+  if (!confirm('تحذير: إنشاء رابط مجلد صور المريض «' + p.name + '» كاملاً بصلاحية قراءة فقط؟\n\nأي شخص يصله الرابط سيرى كل الصور الحالية والمستقبلية في هذا المجلد. تأكيد؟')) return;
+  $('shareStatus').textContent = 'جارٍ إنشاء رابط مجلد الصور…';
   try {
-    await createReaderPermission(p.folderId, email);
-    $('shareStatus').textContent = 'شُورك مجلد صور «' + p.name + '» كاملاً مع ' + email + ' بصلاحية قراءة. انسخ الرابط تحت وأرسله للمريض، وسيفتحه ببريده هذا فقط.';
+    await createAnyoneReaderPermission(p.folderId);
+    $('shareStatus').textContent = 'صار رابط مجلد الصور جاهزاً بصلاحية قراءة فقط ودون بريد. انسخه أو ابعته واتساب للمريض.';
     showPatientShareLink('https://drive.google.com/drive/folders/' + p.folderId + '?usp=sharing');
     listShares();
   } catch (e) {
@@ -1185,7 +1179,7 @@ async function listShares() {
     for (const t of targets) {
       const perms = await listPermissions(t.fileId);
       html += '<h4>' + esc(t.label) + '</h4>' + (perms.length ? perms.map((x) =>
-        '<div class="review-card"><div>' + esc(x.emailAddress || x.displayName || x.type) + ' — ' + esc(x.role) + '</div>' +
+        '<div class="review-card"><div>' + esc(x.type === 'anyone' ? 'رابط لأي شخص يصله' : (x.emailAddress || x.displayName || x.type)) + ' — ' + esc(x.role) + '</div>' +
         '<button class="btn danger-outline small-btn" data-revoke="' + esc(t.fileId) + ':' + esc(x.id) + '">إلغاء المشاركة</button></div>'
       ).join('') : '<p class="hint">لا مشاركات على ' + esc(t.label) + '.</p>');
     }
@@ -1703,7 +1697,7 @@ function bind() {
   $('copyPatientShareLinkBtn').addEventListener('click', async () => {
     const link = $('patientShareLink').value;
     if (!link) return;
-    try { await navigator.clipboard.writeText(link); $('shareStatus').textContent = 'نُسخ رابط المريض. أرسله له، وسيفتحه ببريده الذي شاركت معه فقط.'; }
+    try { await navigator.clipboard.writeText(link); $('shareStatus').textContent = 'نُسخ رابط المريض. أرسله له واتساب أو بأي طريقة، وسيفتحه دون بريد وبصلاحية قراءة فقط.'; }
     catch (_) { $('patientShareLink').select(); $('shareStatus').textContent = 'انسخ الرابط الظاهر يدوياً وأرسله للمريض.'; }
   });
   $('listSharesBtn').addEventListener('click', listShares);

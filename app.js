@@ -1532,7 +1532,7 @@ async function deleteImage(id) {
 }
 
 /* ---------- تقرير المريض ---------- */
-function buildReportHtml(p) {
+function buildReportHtml(p, embeddedImages) {
   const d = profile() || {};
   const vs = patientVisits(p.id).slice().reverse(); // الأقدم أولاً في التقرير
   const imgs = patientImages(p.id).slice().reverse();
@@ -1545,18 +1545,22 @@ function buildReportHtml(p) {
     (v.notes ? '<p><b>ملاحظات:</b><br>' + nl(v.notes) + '</p>' : '') +
     (v.nextReviewDate ? '<p><b>موعد المراجعة القادمة:</b> ' + esc(v.nextReviewDate) + '</p>' : '') +
     '</section>').join('') : '<p>لا زيارات مسجلة.</p>';
-  const imageHtml = imgs.length ? '<ul>' + imgs.map((i) =>
-    '<li>' + esc(i.category || 'أخرى') + ' — ' + esc(fmtDate(i.imageDate)) +
-    (i.note ? ' — ' + esc(i.note) : '') +
-    (i.fileId ? ' — <a href="https://drive.google.com/file/d/' + esc(i.fileId) + '/view">فتح الصورة في Drive</a>' : ' — (بانتظار الرفع إلى Drive)') +
-    '</li>').join('') + '</ul>' : '<p>لا صور مسجلة.</p>';
+  const imageHtml = imgs.length ? imgs.map((i) => {
+    const dataUrl = embeddedImages && embeddedImages.get(i.id);
+    const caption = esc(i.category || 'أخرى') + ' — ' + esc(fmtDate(i.imageDate)) + (i.note ? ' — ' + esc(i.note) : '');
+    if (embeddedImages) {
+      return '<figure class="report-image"><figcaption>' + caption + '</figcaption>' +
+        (dataUrl ? '<img src="' + dataUrl + '" alt="' + esc(i.category || 'صورة طبية') + '">' : '<p>تعذر تضمين هذه الصورة.</p>') + '</figure>';
+    }
+    return '<p>' + caption + (i.fileId ? ' — <a href="https://drive.google.com/file/d/' + esc(i.fileId) + '/view">فتح الصورة في Drive</a>' : ' — (بانتظار الرفع إلى Drive)') + '</p>';
+  }).join('') : '<p>لا صور مسجلة.</p>';
   return '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
     '<title>تقرير مريض - ' + esc(p.name) + '</title><style>' +
     'body{font-family:system-ui,Tahoma,Arial,sans-serif;line-height:1.7;color:#17201e;margin:24px;max-width:820px}' +
     'header{border-bottom:3px solid #0b6e63;padding-bottom:12px;margin-bottom:16px}h1{margin:0;font-size:24px}' +
     'h2{color:#0b6e63;border-bottom:1px solid #d8e2df;padding-bottom:4px}.visit{border:1px solid #d8e2df;border-radius:10px;padding:10px 14px;margin:10px 0}' +
-    'table{border-collapse:collapse}td{padding:3px 14px 3px 0}footer{margin-top:24px;color:#5d6b68;font-size:13px}' +
+    'table{border-collapse:collapse}td{padding:3px 14px 3px 0}footer{margin-top:24px;color:#5d6b68;font-size:13px}.report-image{margin:16px 0;page-break-inside:avoid}.report-image figcaption{font-weight:700;margin-bottom:6px}.report-image img{display:block;width:100%;max-height:900px;object-fit:contain;border:1px solid #d8e2df;border-radius:8px}' +
     '@media print{body{margin:10mm}a{color:#17201e;text-decoration:none}}' +
     '</style></head><body>' +
     '<header><h1>' + esc(d.clinic || ('عيادة الدكتور ' + (d.name || ''))) + '</h1>' +
@@ -1572,7 +1576,7 @@ function buildReportHtml(p) {
     (p.notes ? '<p><b>ملاحظات عامة:</b><br>' + nl(p.notes) + '</p>' : '') +
     '<h2>الزيارات والتشخيص والعلاج</h2>' + visitHtml +
     '<h2>الصور الطبية</h2>' + imageHtml +
-    '<footer>أُنشئ هذا التقرير بتاريخ ' + esc(todayStr()) + ' من تطبيق مرضى العيادة. روابط الصور تعمل فقط لمن شارك الدكتور معه الملفات في Drive.</footer>' +
+    '<footer>أُنشئ هذا التقرير بتاريخ ' + esc(todayStr()) + ' من تطبيق مرضى العيادة.</footer>' +
     '</body></html>';
 }
 function currentPatient() { return patients.find((x) => x.id === currentPatientId) || null; }
@@ -1607,6 +1611,133 @@ async function shareReport() {
   }
   downloadReport();
   $('shareStatus').textContent = 'المشاركة المباشرة غير متاحة في هذا المتصفح، فنُزّل التقرير ملف HTML مستقلاً؛ أرسله بالطريقة التي تريدها، أو استعمل الطباعة لحفظ PDF.';
+}
+
+
+function reportPdfFileName(p) { return 'تقرير-' + p.name.replace(/[\\/:*?"<>|]/g, '-') + '-' + todayStr() + '.pdf'; }
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error || new Error('تعذر قراءة الصورة'));
+    reader.readAsDataURL(blob);
+  });
+}
+async function imageBlobForReport(img) {
+  if (img.blob) return img.blob;
+  if (img.fileId && tokenValid()) {
+    const res = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(img.fileId) + '?alt=media', {
+      headers: { Authorization: 'Bearer ' + accessToken }
+    });
+    if (res.ok) return await res.blob();
+  }
+  if (img.thumbnailLink) {
+    const res = await fetch(img.thumbnailLink);
+    if (res.ok) return await res.blob();
+  }
+  throw new Error('تعذر جلب الصورة ' + (img.fileName || img.category || ''));
+}
+async function imageDataUrlForReport(img) {
+  const blob = await imageBlobForReport(img);
+  try {
+    const bitmap = await createImageBitmap(blob);
+    const maxSide = 1600;
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    if (scale >= 1 && blob.size < 2500000) return await blobToDataUrl(blob);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const out = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.88));
+    return await blobToDataUrl(out || blob);
+  } catch (_) {
+    return await blobToDataUrl(blob);
+  }
+}
+async function ensureHtml2Pdf() {
+  if (window.html2pdf) return;
+  await new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+    script.onload = resolve;
+    script.onerror = () => reject(new Error('تعذر تحميل مكتبة إنشاء PDF. اتصل بالإنترنت مرة واحدة ثم حاول مجدداً.'));
+    document.head.appendChild(script);
+  });
+}
+async function createPatientPdf(p) {
+  await ensureHtml2Pdf();
+  const imgs = patientImages(p.id).slice().reverse();
+  const embedded = new Map();
+  const failed = [];
+  for (let index = 0; index < imgs.length; index++) {
+    $('shareStatus').textContent = 'جارٍ تضمين الصور في PDF: ' + (index + 1) + ' من ' + imgs.length + '…';
+    try { embedded.set(imgs[index].id, await imageDataUrlForReport(imgs[index])); }
+    catch (_) { failed.push(imgs[index]); }
+  }
+  if (failed.length && !confirm('تعذر تضمين ' + failed.length + ' صورة. هل تريد إنشاء PDF بدونها؟')) {
+    throw new Error('أُلغي إنشاء PDF حتى لا يخرج ناقص الصور. سجل دخول Google من الملف الشخصي ثم حاول مجدداً.');
+  }
+  $('shareStatus').textContent = 'جارٍ إنشاء ملف PDF الكامل…';
+  const iframe = document.createElement('iframe');
+  iframe.style.cssText = 'position:fixed;left:-10000px;top:0;width:820px;height:1200px;border:0';
+  document.body.appendChild(iframe);
+  try {
+    iframe.srcdoc = buildReportHtml(p, embedded);
+    await new Promise((resolve) => { iframe.onload = resolve; });
+    await Promise.all([...iframe.contentDocument.images].map((img) => img.complete ? Promise.resolve() : new Promise((resolve) => { img.onload = resolve; img.onerror = resolve; })));
+    const blob = await window.html2pdf().set({
+      margin: [10, 10, 10, 10],
+      filename: reportPdfFileName(p),
+      image: { type: 'jpeg', quality: 0.95 },
+      html2canvas: { scale: 2, useCORS: true, logging: false },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      pagebreak: { mode: ['css', 'legacy'] }
+    }).from(iframe.contentDocument.body).outputPdf('blob');
+    return new File([blob], reportPdfFileName(p), { type: 'application/pdf' });
+  } finally {
+    iframe.remove();
+  }
+}
+async function downloadPatientPdf() {
+  const p = currentPatient();
+  if (!p) return;
+  const btn = $('pdfDownloadBtn');
+  btn.disabled = true;
+  try {
+    const file = await createPatientPdf(p);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file);
+    a.download = file.name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    $('shareStatus').textContent = 'نُزّل تقرير PDF كاملاً مع الصور المدمجة.';
+  } catch (e) {
+    $('shareStatus').textContent = 'تعذر إنشاء PDF: ' + e.message;
+  } finally { btn.disabled = false; }
+}
+async function sharePatientPdfWhatsapp() {
+  const p = currentPatient();
+  if (!p) return;
+  const btn = $('pdfWhatsappBtn');
+  btn.disabled = true;
+  try {
+    const file = await createPatientPdf(p);
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      $('shareStatus').textContent = 'اختر واتساب ثم المريض من قائمة المشاركة لإرسال ملف PDF.';
+      await navigator.share({ files: [file], title: 'تقرير مريض - ' + p.name, text: 'تقريرك الطبي الكامل بصيغة PDF.' });
+      $('shareStatus').textContent = 'فُتحت مشاركة ملف PDF. تأكد من إرساله إلى المريض داخل واتساب.';
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file);
+    a.download = file.name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    $('shareStatus').textContent = 'هذا المتصفح لا يدعم إرفاق الملفات مباشرة، فنُزّل PDF. افتح واتساب وأرفقه من التنزيلات.';
+    if (p.phone) window.open('https://wa.me/' + phoneIntl(p.phone), '_blank', 'noopener');
+  } catch (e) {
+    if (e.name !== 'AbortError') $('shareStatus').textContent = 'تعذر إنشاء أو مشاركة PDF: ' + e.message;
+  } finally { btn.disabled = false; }
 }
 
 /* ---------- Google API ---------- */
@@ -2388,8 +2519,8 @@ function bind() {
   $('visitForm').addEventListener('submit', saveVisit);
   $('cancelVisitBtn').addEventListener('click', resetVisitForm);
   $('printReportBtn').addEventListener('click', printReport);
-  $('shareReportBtn').addEventListener('click', shareReport);
-  $('downloadReportBtn').addEventListener('click', downloadReport);
+  $('pdfWhatsappBtn').addEventListener('click', sharePatientPdfWhatsapp);
+  $('pdfDownloadBtn').addEventListener('click', downloadPatientPdf);
   $('shareCollabBtn').addEventListener('click', shareCollabPatient);
   $('revokeCollabBtn').addEventListener('click', revokeCollabPatient);
   $('importSharedBtn').addEventListener('click', importSharedPatient);

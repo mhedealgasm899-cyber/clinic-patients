@@ -1,6 +1,7 @@
-const CACHE = 'clinic-patients-v20';
+const CACHE = 'clinic-patients-v21';
 const ASSETS = ['./', 'index.html', 'privacy.html', 'admin.html', 'admin.js', 'supabase-config.js', 'styles.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 const SUPABASE_CDN_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+const HTML2PDF_CDN_URL = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -8,6 +9,7 @@ self.addEventListener('install', (event) => {
     await cache.addAll(ASSETS);
     // مكتبة Supabase اختيارية أثناء التثبيت: فشل CDN لا يمنع حفظ التطبيق نفسه.
     try { await cache.add(SUPABASE_CDN_URL); } catch (_) {}
+    try { await cache.add(HTML2PDF_CDN_URL); } catch (_) {}
     await self.skipWaiting();
   })());
 });
@@ -26,13 +28,13 @@ self.addEventListener('fetch', (event) => {
 
   // مكتبة Supabase فقط من CDN: نسخة الكاش أولاً حتى يفتح التطبيق دون نت،
   // مع تحديثها من الشبكة عند توفرها. لا نتدخل بطلبات Google أو Supabase API.
-  if (event.request.url === SUPABASE_CDN_URL) {
+  if (event.request.url === SUPABASE_CDN_URL || event.request.url === HTML2PDF_CDN_URL) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
-      const cached = await cache.match(SUPABASE_CDN_URL);
+      const cached = await cache.match(event.request.url);
       const network = fetch(event.request).then((response) => {
         if (response.ok || response.type === 'opaque') {
-          cache.put(SUPABASE_CDN_URL, response.clone()).catch(() => {});
+          cache.put(event.request.url, response.clone()).catch(() => {});
         }
         return response;
       }).catch(() => cached || Response.error());

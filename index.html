@@ -7,7 +7,7 @@
 <title>تطبيق مرضى العيادة</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=20">
+<link rel="stylesheet" href="styles.css?v=21">
 <style>
 .topbar{flex-direction:column!important;align-items:stretch!important}
 .top-actions{display:grid!important;grid-auto-flow:column!important;grid-auto-columns:minmax(0,1fr)!important;gap:5px!important;width:100%!important;flex-wrap:nowrap!important}
@@ -19,6 +19,7 @@
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
 </head>
 <body>
 <section id="authGate" class="auth-gate" aria-labelledby="authTitle">
@@ -277,11 +278,11 @@
 
     <div class="card" id="patientShareCard" hidden>
       <h2>مشاركة مع المريض نفسه — رابط قراءة فقط</h2>
-      <p class="hint">التقرير العربي يشمل بيانات الدكتور الحالي والمريض والزيارات والتشخيص والعلاج وقائمة الصور وتواريخها.</p>
+      <p class="hint">تقرير PDF كامل يشمل بيانات الدكتور والمريض وتاريخ أول دخول والمراجعات والتشخيص والخطة العلاجية والوصفة وملاحظات كل زيارة، والصور نفسها مدمجة داخل الملف لا روابط لها.</p>
       <div class="row">
-        <button id="printReportBtn" class="btn">طباعة / حفظ PDF</button>
-        <button id="shareReportBtn" class="btn secondary">مشاركة التقرير</button>
-        <button id="downloadReportBtn" class="btn secondary">تنزيل تقرير HTML</button>
+        <button id="pdfWhatsappBtn" class="btn whatsapp-btn" type="button">إنشاء PDF وإرساله واتساب</button>
+        <button id="pdfDownloadBtn" class="btn" type="button">تنزيل تقرير PDF</button>
+        <button id="printReportBtn" class="btn secondary">طباعة التقرير</button>
       </div>
       <hr>
       <h3>إنشاء رابط للمريض دون بريد</h3>
@@ -358,6 +359,6 @@
 </section>
 
 <footer id="footerLine" class="hint center">بيانات كل دكتور في حساب Google الخاص به فقط. لا تشارك مجلد التطبيق علناً.</footer>
-<script src="app.js?v=20"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

@@ -1563,14 +1563,16 @@ function buildReportHtml(p, embeddedImages) {
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
     '<title>تقرير مريض - ' + esc(p.name) + '</title><style>' +
     'body{font-family:system-ui,Tahoma,Arial,sans-serif;line-height:1.7;color:#17201e;margin:24px;max-width:820px}' +
-    'header{border-bottom:3px solid #0b6e63;padding-bottom:12px;margin-bottom:16px}h1{margin:0;font-size:24px}' +
+    'header{background:#0b6e63;color:#fff;border-radius:14px;padding:20px 24px;margin-bottom:22px}header h1{margin:0 0 4px;font-size:28px}header .doctor{font-size:20px;font-weight:700}header .specialty{opacity:.92}header .contact{margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.35);font-size:15px}' +
     'h2{color:#0b6e63;border-bottom:1px solid #d8e2df;padding-bottom:4px}.visit{border:1px solid #d8e2df;border-radius:10px;padding:10px 14px;margin:10px 0}' +
     'table{border-collapse:collapse}td{padding:3px 14px 3px 0}footer{margin-top:24px;color:#5d6b68;font-size:13px}.report-image{margin:16px 0;page-break-inside:avoid}.report-image figcaption{font-weight:700;margin-bottom:6px}.report-image img{display:block;width:100%;max-height:900px;object-fit:contain;border:1px solid #d8e2df;border-radius:8px}' +
     '@media print{body{margin:10mm}a{color:#17201e;text-decoration:none}}' +
     '</style></head><body>' +
     '<header><h1>' + esc(d.clinic || ('عيادة الدكتور ' + (d.name || ''))) + '</h1>' +
-    '<div>الدكتور ' + esc(d.name || '') + (d.specialty ? ' — ' + esc(d.specialty) : '') + '</div>' +
-     '<div>' + esc(d.address || '') + (d.phone ? ' · ' + esc(d.phone) : '') + (d.email ? ' · ' + esc(d.email) : '') + '</div></header>' +
+    '<div class="doctor">الدكتور ' + esc(d.name || '') + '</div>' +
+    (d.specialty ? '<div class="specialty">' + esc(d.specialty) + '</div>' : '') +
+    ((d.address || d.phone) ? '<div class="contact">' + esc(d.address || '') + (d.address && d.phone ? ' · ' : '') + (d.phone ? 'الهاتف: <span dir="ltr">' + esc(d.phone) + '</span>' : '') + '</div>' : '') +
+    '</header>' +
     '<h2>بيانات المريض</h2><table>' +
     '<tr><td><b>الاسم</b></td><td>' + esc(p.name) + '</td></tr>' +
     '<tr><td><b>العمر</b></td><td>' + esc(displayAge(p)) + '</td></tr>' +
@@ -1581,7 +1583,7 @@ function buildReportHtml(p, embeddedImages) {
     (p.notes ? '<p><b>ملاحظات عامة:</b><br>' + nl(p.notes) + '</p>' : '') +
     '<h2>الزيارات والتشخيص والعلاج</h2>' + visitHtml +
     '<h2>الصور الطبية</h2>' + imageHtml +
-    '<footer>أُنشئ هذا التقرير بتاريخ ' + esc(todayStr()) + ' من تطبيق مرضى العيادة.</footer>' +
+    '<footer>أُنشئ هذا التقرير بتاريخ ' + esc(todayStr()) + '.</footer>' +
     '</body></html>';
 }
 function currentPatient() { return patients.find((x) => x.id === currentPatientId) || null; }
@@ -1690,7 +1692,7 @@ async function createPatientPdf(p) {
   }
   $('shareStatus').textContent = 'جارٍ إنشاء ملف PDF الكامل…';
   const iframe = document.createElement('iframe');
-  iframe.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:9999;background:#fff';
+  iframe.style.cssText = 'position:fixed;left:0;top:0;width:820px;max-width:none;height:1200px;border:0;z-index:9999;background:#fff;transform-origin:top left;transform:scale(' + Math.min(1, window.innerWidth / 820) + ')';
   document.body.appendChild(iframe);
   try {
     iframe.srcdoc = buildReportHtml(p, embedded);
@@ -1702,7 +1704,7 @@ async function createPatientPdf(p) {
       margin: [10, 10, 10, 10],
       filename: reportPdfFileName(p),
       image: { type: 'jpeg', quality: 0.95 },
-      html2canvas: { scale: 1.5, useCORS: true, logging: false },
+      html2canvas: { scale: 2, useCORS: true, logging: false, width: 820, windowWidth: 820 },
       jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
       pagebreak: { mode: ['css', 'legacy'] }
     }).from(iframe.contentDocument.body).outputPdf('blob');

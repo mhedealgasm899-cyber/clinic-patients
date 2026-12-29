@@ -79,18 +79,19 @@
     <button id="installBtn" class="btn secondary" hidden>تثبيت التطبيق</button>
     <button id="syncBtn" class="btn">مزامنة الآن</button>
     <a class="btn whatsapp-btn" href="https://wa.me/963958410263?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%D9%8B%D8%8C%20%D8%A3%D8%AA%D9%88%D8%A7%D8%B5%D9%84%20%D9%85%D8%B9%D9%83%20%D8%A8%D8%AE%D8%B5%D9%88%D8%B5%20%D8%AA%D8%B7%D8%A8%D9%8A%D9%82%20%D9%85%D8%B1%D8%B6%D9%89%20%D8%A7%D9%84%D8%B9%D9%8A%D8%A7%D8%AF%D8%A9." target="_blank" rel="noopener">التواصل مع المطور</a>
-    <button id="settingsBtn" class="btn secondary">الإعدادات</button>
+    <button id="settingsBtn" class="btn secondary">الملف الشخصي</button>
   </div>
 </header>
 
 <nav class="main-nav">
   <button id="navPatientsBtn" class="btn">المرضى</button>
   <button id="navReviewsBtn" class="btn secondary">المراجعات القادمة <span id="reviewCount" class="badge"></span></button>
+  <button id="navProfileBtn" class="btn secondary">الملف الشخصي</button>
 </nav>
 
 <main>
   <section id="settingsPanel" class="card" hidden>
-    <h2>ملف الدكتور وإعدادات Google</h2>
+    <h2>الملف الشخصي للطبيب وإعدادات Google</h2>
     <p class="hint">كل دكتور له ملف مستقل على هذا الجهاز، وبيانات مرضاه المحلية معزولة عن بقية الأطباء. للمزامنة يسجل كل دكتور بحساب Google الخاص به، فتُحفظ بياناته في Sheets وDrive حسابه وحده.</p>
     <div class="grid2">
       <label>اسم الدكتور *
@@ -143,6 +144,15 @@
       <input id="searchInput" type="search" placeholder="ابحث باسم المريض أو رقم هاتفه…">
       <button id="addPatientBtn" class="btn">+ مريض جديد</button>
     </div>
+    <div class="card">
+      <h2>فتح مريض مشترك من زميل</h2>
+      <p class="hint">الصق رابط المريض المشترك الذي أرسله زميلك. لازم تكون مسجلاً بحساب Google الذي شارك معه الملف، وبنفس Client ID المستعمل عند الزميل، حتى تظهر تحديثات هذا المريض فقط عندكما.</p>
+      <div class="toolbar">
+        <input id="importSharedInput" type="text" dir="ltr" placeholder="رابط المريض المشترك أو معرفه">
+        <button id="importSharedBtn" class="btn secondary">فتح المريض المشترك</button>
+      </div>
+      <p id="importSharedStatus" class="hint"></p>
+    </div>
     <p id="pendingLine" class="hint"></p>
     <div id="patientList" class="patient-list"></div>
     <p id="emptyLine" class="hint" hidden>لا يوجد مرضى بعد لهذا الدكتور. اضغط «مريض جديد» للإضافة، حتى دون إنترنت.</p>
@@ -185,6 +195,20 @@
         </div>
         <p class="hint">تعمل الزيارات دون إنترنت وتتزامن مع Google Sheets عند عودة الاتصال وتسجيل الدخول.</p>
       </form>
+    </div>
+
+    <div class="card">
+      <h2>مريض مشترك مع دكتور زميل</h2>
+      <p class="hint">المشاركة التعاونية لملف هذا المريض فقط: الزميل لا يرى بقية مرضاك، وأي تعديل أو زيارة أو صورة على هذا المريض تظهر عندكما بعد المزامنة. شرطها أن يستعمل الدكتوران نفس Client ID، وأن يسجل الزميل بحساب Google الذي ترسل له المشاركة.</p>
+      <p id="collabStatus" class="hint"></p>
+      <label>إيميل الدكتور الزميل
+        <input id="collabEmail" type="email" dir="ltr" placeholder="doctor@gmail.com" autocomplete="off">
+      </label>
+      <div class="row">
+        <button id="shareCollabBtn" class="btn">مشاركة هذا المريض مع الزميل</button>
+        <button id="copyCollabLinkBtn" class="btn secondary">نسخ رابط المريض المشترك</button>
+        <button id="revokeCollabBtn" class="btn danger-outline">إلغاء مشاركة الزميل</button>
+      </div>
     </div>
 
     <div class="card">

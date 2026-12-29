@@ -1649,15 +1649,9 @@ async function imageDataUrlForReport(img) {
   }
 }
 async function ensureHtml2Pdf() {
-  const load = (src) => new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = src;
-    script.onload = resolve;
-    script.onerror = () => reject(new Error('تعذر تحميل مكتبة إنشاء PDF. اتصل بالإنترنت مرة واحدة ثم حاول مجدداً.'));
-    document.head.appendChild(script);
-  });
-  if (!window.html2canvas) await load('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
-  if (!(window.jspdf && window.jspdf.jsPDF)) await load('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  if (!window.html2canvas || !(window.jspdf && window.jspdf.jsPDF)) {
+    throw new Error('مكتبات PDF المحلية غير محملة. حدّث التطبيق مرة واحدة بالإنترنت ثم حاول مجدداً.');
+  }
 }
 async function createPatientPdf(p) {
   await ensureHtml2Pdf();

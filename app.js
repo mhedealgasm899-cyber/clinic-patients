@@ -807,7 +807,7 @@ function phoneButtons(phone) {
   const intl = phoneIntl(phone);
   return '<span class="phone-actions">' +
     '<a class="btn secondary small-btn" href="tel:+' + esc(intl) + '">اتصال</a>' +
-    '<a class="btn secondary small-btn" target="_blank" rel="noopener" href="https://wa.me/' + esc(intl) + '">واتساب</a></span>';
+    '</span>';
 }
 
 /* ---------- واجهة ملف الدكتور ---------- */
@@ -1649,14 +1649,15 @@ async function imageDataUrlForReport(img) {
   }
 }
 async function ensureHtml2Pdf() {
-  if (window.html2pdf) return;
-  await new Promise((resolve, reject) => {
+  const load = (src) => new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+    script.src = src;
     script.onload = resolve;
     script.onerror = () => reject(new Error('تعذر تحميل مكتبة إنشاء PDF. اتصل بالإنترنت مرة واحدة ثم حاول مجدداً.'));
     document.head.appendChild(script);
   });
+  if (!window.html2canvas) await load('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+  if (!(window.jspdf && window.jspdf.jsPDF)) await load('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
 }
 async function createPatientPdf(p) {
   await ensureHtml2Pdf();

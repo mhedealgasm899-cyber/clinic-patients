@@ -68,3 +68,5 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}.whatsapp-btn{
 .recovery-box{border:2px dashed var(--main);background:#f2f8f7;border-radius:14px;padding:16px;margin-top:18px}
 .recovery-box code{display:block;text-align:center;font-size:24px;font-weight:800;letter-spacing:2px;padding:14px;background:#fff;border-radius:10px;direction:ltr}
 [hidden]{display:none!important}
+
+.patient-title-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.patient-title-row h2{margin:0}.patient-share-actions{display:flex;gap:8px;flex-wrap:wrap}

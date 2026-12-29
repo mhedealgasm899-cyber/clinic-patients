@@ -197,45 +197,6 @@
       </form>
     </div>
 
-    <div class="card" id="sharePatientCard">
-      <h2>مشاركة ملف المريض</h2>
-      <h3>نسخة لدكتور آخر</h3>
-      <p class="hint">الدكتور الثاني يأخذ نسخة مستقلة من ملف هذا المريض وزياراته وصوره، ويقدر يعدّل عليها. تعديلاته لا تغيّر ملفك الأساسي، وتعديلاتك اللاحقة لا تغيّر نسخته. شرطها أن يستعمل الدكتوران نفس Client ID، وأن يسجل الزميل بحساب Google الذي ترسل له النسخة.</p>
-      <p id="collabStatus" class="hint"></p>
-      <label>إيميل الدكتور الزميل
-        <input id="collabEmail" type="email" dir="ltr" placeholder="doctor@gmail.com" autocomplete="off">
-      </label>
-      <div class="row">
-        <button id="shareCollabBtn" class="btn">إرسال نسخة للدكتور</button>
-        <button id="copyCollabLinkBtn" class="btn secondary">نسخ رابط النسخة</button>
-        <button id="revokeCollabBtn" class="btn danger-outline">إلغاء وصول الدكتور للنسخة</button>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>مشاركة مع المريض نفسه — قراءة فقط</h2>
-      <p class="hint">التقرير العربي يشمل بيانات الدكتور الحالي والمريض والزيارات والتشخيص والعلاج وقائمة الصور وتواريخها.</p>
-      <div class="row">
-        <button id="printReportBtn" class="btn">طباعة / حفظ PDF</button>
-        <button id="shareReportBtn" class="btn secondary">مشاركة التقرير</button>
-        <button id="downloadReportBtn" class="btn secondary">تنزيل تقرير HTML</button>
-      </div>
-      <hr>
-      <h3>إرسال التقرير أو الصور لبريد المريض</h3>
-      <p class="hint">المشاركة تحتاج إنترنتاً وتسجيل دخول بحساب الدكتور الحالي ومجلد مريض مزامَناً على Drive. لا توجد مشاركة برابط عام أبداً؛ المريض يقدر يفتح التقرير أو الصور بصلاحية قراءة فقط، ولا يقدر يعدّل على ملفه.</p>
-      <label>بريد المريض
-        <input id="shareEmail" type="email" dir="ltr" placeholder="name@example.com" autocomplete="off">
-      </label>
-      <div class="row">
-        <button id="shareReportDriveBtn" class="btn">إرسال التقرير للمريض (قراءة فقط)</button>
-        <button id="shareFolderDriveBtn" class="btn danger-outline">إرسال مجلد الصور للمريض (قراءة فقط)</button>
-        <button id="listSharesBtn" class="btn secondary">عرض المشاركات وإلغاؤها</button>
-      </div>
-      <p class="hint"><b>تحذير مجلد الصور:</b> من تشارك معه المجلد سيرى كل صور المريض الحالية والمستقبلية داخل المجلد، لا التقرير فقط.</p>
-      <p id="shareStatus" class="hint"></p>
-      <div id="sharesList"></div>
-    </div>
-
     <div class="card">
       <h2>صور المريض</h2>
       <p class="hint">الصور تُرفع بجودتها الأصلية دون ضغط إلى مجلد باسم المريض داخل مجلد الدكتور العام على Drive. دون إنترنت تُحفظ على الجهاز وتُرفع عند عودة الاتصال وتسجيل الدخول.</p>
@@ -263,6 +224,51 @@
       </label>
       <div id="imageGrid" class="image-grid"></div>
     </div>
+
+    <div class="card" id="doctorShareCard" hidden>
+      <h2>مشاركة مع طبيب — نسخة مستقلة</h2>
+      <p class="hint">الدكتور الثاني يأخذ نسخة مستقلة من ملف هذا المريض وزياراته وصوره، ويقدر يعدّل عليها. تعديلاته لا تغيّر ملفك الأساسي، وتعديلاتك اللاحقة لا تغيّر نسخته. شرطها أن يستعمل الدكتوران نفس Client ID، وأن يسجل الزميل بحساب Google الذي ترسل له النسخة.</p>
+      <p id="collabStatus" class="hint"></p>
+      <label>إيميل الدكتور الزميل
+        <input id="collabEmail" type="email" dir="ltr" placeholder="doctor@gmail.com" autocomplete="off">
+      </label>
+      <div class="row">
+        <button id="shareCollabBtn" class="btn">إرسال نسخة للدكتور</button>
+        <button id="copyCollabLinkBtn" class="btn secondary">نسخ رابط النسخة</button>
+        <button id="revokeCollabBtn" class="btn danger-outline">إلغاء وصول الدكتور للنسخة</button>
+      </div>
+    </div>
+
+    <div class="card" id="patientShareCard" hidden>
+      <h2>مشاركة مع المريض نفسه — رابط قراءة فقط</h2>
+      <p class="hint">التقرير العربي يشمل بيانات الدكتور الحالي والمريض والزيارات والتشخيص والعلاج وقائمة الصور وتواريخها.</p>
+      <div class="row">
+        <button id="printReportBtn" class="btn">طباعة / حفظ PDF</button>
+        <button id="shareReportBtn" class="btn secondary">مشاركة التقرير</button>
+        <button id="downloadReportBtn" class="btn secondary">تنزيل تقرير HTML</button>
+      </div>
+      <hr>
+      <h3>إرسال التقرير أو الصور لبريد المريض</h3>
+      <p class="hint">المشاركة تحتاج إنترنتاً وتسجيل دخول بحساب الدكتور الحالي ومجلد مريض مزامَناً على Drive. لا توجد مشاركة برابط عام أبداً؛ المريض يقدر يفتح التقرير أو الصور بصلاحية قراءة فقط، ولا يقدر يعدّل على ملفه.</p>
+      <label>بريد المريض
+        <input id="shareEmail" type="email" dir="ltr" placeholder="name@example.com" autocomplete="off">
+      </label>
+      <div class="row">
+        <button id="shareReportDriveBtn" class="btn">إرسال التقرير للمريض (قراءة فقط)</button>
+        <button id="shareFolderDriveBtn" class="btn danger-outline">إرسال مجلد الصور للمريض (قراءة فقط)</button>
+        <button id="listSharesBtn" class="btn secondary">عرض المشاركات وإلغاؤها</button>
+      </div>
+      <p class="hint"><b>تحذير مجلد الصور:</b> من تشارك معه المجلد سيرى كل صور المريض الحالية والمستقبلية داخل المجلد، لا التقرير فقط.</p>
+      <p id="shareStatus" class="hint"></p>
+      <div id="patientShareLinkRow" hidden>
+        <label>رابط المريض (يفتحه بالبريد الذي شاركت معه فقط)
+          <input id="patientShareLink" type="text" dir="ltr" readonly>
+        </label>
+        <div class="row"><button id="copyPatientShareLinkBtn" class="btn secondary" type="button">نسخ رابط المريض</button></div>
+      </div>
+      <div id="sharesList"></div>
+    </div>
+
   </section>
 
   <section id="formView" class="card" hidden>

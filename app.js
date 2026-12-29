@@ -539,7 +539,7 @@ function renderList() {
       '<div class="row"><button type="button" class="btn secondary" data-share-patient="' + esc(p.id) + '">مشاركة ملف المريض</button></div></div>';
   }).join('');
   document.querySelectorAll('[data-share-patient]').forEach((el) => {
-    el.addEventListener('click', (e) => { e.stopPropagation(); openPatient(el.dataset.sharePatient); setTimeout(() => $('sharePatientCard').scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); });
+    el.addEventListener('click', (e) => { e.stopPropagation(); openPatient(el.dataset.sharePatient); setTimeout(() => { $('doctorShareCard').hidden = false; $('patientShareCard').hidden = false; $('doctorShareCard').scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 50); });
   });
   document.querySelectorAll('[data-open]').forEach((el) => {
     el.addEventListener('click', (e) => { if (!e.target.closest('a') && !e.target.closest('[data-share-patient]')) openPatient(el.dataset.open); });
@@ -561,7 +561,11 @@ function renderDetail() {
   const p = patients.find((x) => x.id === currentPatientId);
   if (!p) { show('list'); return; }
   $('patientDetail').innerHTML =
-    '<h2>' + esc(p.name) + (patientPending(p.id) ? '<span class="badge">بانتظار المزامنة</span>' : '') + '</h2>' +
+    '<div class="patient-title-row"><h2>' + esc(p.name) + (patientPending(p.id) ? '<span class="badge">بانتظار المزامنة</span>' : '') + '</h2>' +
+    '<div class="patient-share-actions">' +
+    '<button type="button" class="btn secondary" id="shareWithPatientBtn">مشاركة مع المريض (رابط)</button>' +
+    '<button type="button" class="btn" id="shareWithDoctorBtn">مشاركة مع طبيب</button>' +
+    '</div></div>' +
     '<div class="detail-grid">' +
     '<div><b>العمر:</b> ' + esc(displayAge(p)) + '</div>' +
     '<div><b>تاريخ الولادة:</b> ' + esc(fmtDate(p.birthDate)) + '</div>' +
@@ -574,6 +578,16 @@ function renderDetail() {
     (p.folderId ? '<a class="btn secondary" style="text-decoration:none" target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/' + esc(p.folderId) + '">فتح مجلد المريض في Drive</a>' : '<span class="hint">مجلد Drive يظهر بعد أول مزامنة ناجحة.</span>') +
     '</div>';
   $('editPatientBtn').addEventListener('click', () => openForm(p));
+  $('shareWithPatientBtn').addEventListener('click', () => {
+    $('patientShareCard').hidden = false;
+    $('doctorShareCard').hidden = true;
+    $('patientShareCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $('shareWithDoctorBtn').addEventListener('click', () => {
+    $('doctorShareCard').hidden = false;
+    $('patientShareCard').hidden = true;
+    $('doctorShareCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   renderVisits(p.id);
   renderImages(p.id);
 }
@@ -1112,6 +1126,10 @@ async function createReaderPermission(fileId, email) {
     body: JSON.stringify({ type: 'user', role: 'reader', emailAddress: email })
   });
 }
+function showPatientShareLink(link) {
+  $('patientShareLink').value = link;
+  $('patientShareLinkRow').hidden = false;
+}
 async function shareReportOnDrive() {
   const p = currentPatient();
   if (!p || !shareReady(p)) return;
@@ -1129,7 +1147,8 @@ async function shareReportOnDrive() {
     p.reportFileId = data.id;
     await putOne('patients', p);
     await createReaderPermission(data.id, email);
-    $('shareStatus').textContent = 'شُورك التقرير فقط مع ' + email + ' بصلاحية قراءة. لم يُشارك مجلد الصور.';
+    $('shareStatus').textContent = 'شُورك التقرير فقط مع ' + email + ' بصلاحية قراءة. انسخ الرابط تحت وأرسله للمريض، وسيفتحه ببريده هذا فقط. لم يُشارك مجلد الصور.';
+    showPatientShareLink('https://drive.google.com/file/d/' + data.id + '/view?usp=sharing');
     listShares();
   } catch (e) {
     $('shareStatus').textContent = 'تعذرت مشاركة التقرير: ' + e.message;
@@ -1144,7 +1163,8 @@ async function shareFolderOnDrive() {
   $('shareStatus').textContent = 'جارٍ مشاركة مجلد الصور…';
   try {
     await createReaderPermission(p.folderId, email);
-    $('shareStatus').textContent = 'شُورك مجلد صور «' + p.name + '» كاملاً مع ' + email + ' بصلاحية قراءة.';
+    $('shareStatus').textContent = 'شُورك مجلد صور «' + p.name + '» كاملاً مع ' + email + ' بصلاحية قراءة. انسخ الرابط تحت وأرسله للمريض، وسيفتحه ببريده هذا فقط.';
+    showPatientShareLink('https://drive.google.com/drive/folders/' + p.folderId + '?usp=sharing');
     listShares();
   } catch (e) {
     $('shareStatus').textContent = 'تعذرت مشاركة المجلد: ' + e.message;
@@ -1680,6 +1700,12 @@ function bind() {
   });
   $('shareReportDriveBtn').addEventListener('click', shareReportOnDrive);
   $('shareFolderDriveBtn').addEventListener('click', shareFolderOnDrive);
+  $('copyPatientShareLinkBtn').addEventListener('click', async () => {
+    const link = $('patientShareLink').value;
+    if (!link) return;
+    try { await navigator.clipboard.writeText(link); $('shareStatus').textContent = 'نُسخ رابط المريض. أرسله له، وسيفتحه ببريده الذي شاركت معه فقط.'; }
+    catch (_) { $('patientShareLink').select(); $('shareStatus').textContent = 'انسخ الرابط الظاهر يدوياً وأرسله للمريض.'; }
+  });
   $('listSharesBtn').addEventListener('click', listShares);
   $('imageInput').addEventListener('change', (e) => addImages(e.target.files));
   $('imageDate').value = todayStr();

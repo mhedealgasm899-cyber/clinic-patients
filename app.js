@@ -1245,6 +1245,8 @@ function renderList() {
 
 function openPatient(id) {
   currentPatientId = id;
+  if (typeof preparedPatientPdf !== 'undefined') preparedPatientPdf = null;
+  const pdfBtn = $('pdfWhatsappBtn'); if (pdfBtn) pdfBtn.textContent = 'إنشاء PDF وإرساله واتساب';
   resetVisitForm();
   $('sharesList').innerHTML = '';
   $('shareStatus').textContent = '';
@@ -1650,7 +1652,7 @@ async function imageDataUrlForReport(img) {
   const blob = await imageBlobForReport(img);
   try {
     const bitmap = await createImageBitmap(blob);
-    const maxSide = 1600;
+    const maxSide = 1200;
     const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
     if (scale >= 1 && blob.size < 2500000) return await blobToDataUrl(blob);
     const canvas = document.createElement('canvas');
@@ -1698,7 +1700,7 @@ async function createPatientPdf(p) {
       margin: [10, 10, 10, 10],
       filename: reportPdfFileName(p),
       image: { type: 'jpeg', quality: 0.95 },
-      html2canvas: { scale: 2, useCORS: true, logging: false },
+      html2canvas: { scale: 1.5, useCORS: true, logging: false },
       jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
       pagebreak: { mode: ['css', 'legacy'] }
     }).from(iframe.contentDocument.body).outputPdf('blob');
@@ -1724,13 +1726,24 @@ async function downloadPatientPdf() {
     $('shareStatus').textContent = 'تعذر إنشاء PDF: ' + e.message;
   } finally { btn.disabled = false; }
 }
+let preparedPatientPdf = null;
 async function sharePatientPdfWhatsapp() {
   const p = currentPatient();
   if (!p) return;
   const btn = $('pdfWhatsappBtn');
   btn.disabled = true;
   try {
-    const file = await createPatientPdf(p);
+    if (!preparedPatientPdf || preparedPatientPdf.patientId !== p.id) {
+      btn.textContent = 'جارٍ إنشاء PDF مع الصور…';
+      $('shareStatus').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const created = await createPatientPdf(p);
+      preparedPatientPdf = { patientId: p.id, file: created };
+      btn.textContent = 'إرسال PDF الجاهز واتساب';
+      $('shareStatus').textContent = 'صار ملف PDF جاهزاً مع الصور. اضغط الزر مرة ثانية لفتح المشاركة واختيار واتساب.';
+      $('shareStatus').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    const file = preparedPatientPdf.file;
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       $('shareStatus').textContent = 'اختر واتساب ثم المريض من قائمة المشاركة لإرسال ملف PDF.';
       await navigator.share({ files: [file], title: 'تقرير مريض - ' + p.name, text: 'تقريرك الطبي الكامل بصيغة PDF.' });
@@ -1746,7 +1759,7 @@ async function sharePatientPdfWhatsapp() {
     if (p.phone) window.open('https://wa.me/' + phoneIntl(p.phone), '_blank', 'noopener');
   } catch (e) {
     if (e.name !== 'AbortError') $('shareStatus').textContent = 'تعذر إنشاء أو مشاركة PDF: ' + e.message;
-  } finally { btn.disabled = false; }
+  } finally { btn.disabled = false; if (!preparedPatientPdf) btn.textContent = 'إنشاء PDF وإرساله واتساب'; }
 }
 
 /* ---------- Google API ---------- */

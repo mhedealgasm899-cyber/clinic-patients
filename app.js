@@ -1581,15 +1581,21 @@ function buildReportHtml(p, embeddedImages) {
 }
 function currentPatient() { return patients.find((x) => x.id === currentPatientId) || null; }
 function reportFileName(p) { return 'تقرير-' + p.name.replace(/[\\/:*?"<>|]/g, '-') + '-' + todayStr() + '.html'; }
-function printReport() {
+async function printReport() {
   const p = currentPatient();
   if (!p) return;
   const w = window.open('', '_blank');
-  if (!w) { downloadReport(); return; }
-  w.document.write(buildReportHtml(p));
-  w.document.close();
-  w.focus();
-  setTimeout(() => w.print(), 350);
+  if (w) w.document.write('<p style="font-family:Tahoma,Arial;direction:rtl">جارٍ إنشاء PDF مع الصور المدمجة…</p>');
+  try {
+    const file = await createPatientPdf(p);
+    const url = URL.createObjectURL(file);
+    if (w) w.location.href = url;
+    else window.open(url, '_blank', 'noopener');
+    $('shareStatus').textContent = 'فُتح تقرير PDF مع الصور المدمجة للطباعة أو الحفظ.';
+  } catch (e) {
+    if (w) w.close();
+    $('shareStatus').textContent = 'تعذر إنشاء PDF للطباعة: ' + e.message;
+  }
 }
 function downloadReport() {
   const p = currentPatient();

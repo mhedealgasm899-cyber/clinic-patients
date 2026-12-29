@@ -8,6 +8,14 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="styles.css">
+<style>
+.topbar{flex-direction:column!important;align-items:stretch!important}
+.top-actions{display:grid!important;grid-auto-flow:column!important;grid-auto-columns:minmax(0,1fr)!important;gap:5px!important;width:100%!important;flex-wrap:nowrap!important}
+.top-actions .btn{min-width:0!important;width:100%!important;height:52px!important;padding:4px 2px!important;font-size:11px!important;line-height:1.2!important;text-align:center!important;justify-content:center!important;white-space:normal!important}
+.top-actions .badge{font-size:10px!important;padding:0 5px!important}
+@media(min-width:700px){.top-actions .btn{font-size:14px!important;height:46px!important}}
+</style>
+
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
@@ -76,12 +84,13 @@
     <p id="subscriptionBanner" class="subscription-banner" hidden></p>
   </div>
   <div class="top-actions">
-    <button id="installBtn" class="btn secondary" hidden>تثبيت التطبيق</button>
-    <button id="syncBtn" class="btn">مزامنة الآن</button>
-    <a class="btn whatsapp-btn" href="https://wa.me/963958410263?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%D9%8B%D8%8C%20%D8%A3%D8%AA%D9%88%D8%A7%D8%B5%D9%84%20%D9%85%D8%B9%D9%83%20%D8%A8%D8%AE%D8%B5%D9%88%D8%B5%20%D8%AA%D8%B7%D8%A8%D9%8A%D9%82%20%D9%85%D8%B1%D8%B6%D9%89%20%D8%A7%D9%84%D8%B9%D9%8A%D8%A7%D8%AF%D8%A9." target="_blank" rel="noopener">التواصل مع المطور</a>
-    <button id="notificationsBtn" class="btn secondary" type="button">الإشعارات <span id="notificationBadge" class="badge" hidden></span></button>
     <button id="homeBtn" class="btn secondary" type="button">الصفحة الرئيسية</button>
     <button id="settingsBtn" class="btn secondary">الملف الشخصي</button>
+    <button id="notificationsBtn" class="btn secondary" type="button">الإشعارات <span id="notificationBadge" class="badge" hidden></span></button>
+    <button id="syncBtn" class="btn">مزامنة الآن</button>
+    <a class="btn whatsapp-btn" href="https://wa.me/963958410263?text=%D9%85%D8%B1%D8%AD%D8%A8%D8%A7%D9%8B%D8%8C%20%D8%A3%D8%AA%D9%88%D8%A7%D8%B5%D9%84%20%D9%85%D8%B9%D9%83%20%D8%A8%D8%AE%D8%B5%D9%88%D8%B5%20%D8%AA%D8%B7%D8%A8%D9%8A%D9%82%20%D9%85%D8%B1%D8%B6%D9%89%20%D8%A7%D9%84%D8%B9%D9%8A%D8%A7%D8%AF%D8%A9." target="_blank" rel="noopener">التواصل مع المطور</a>
+    <a id="adminBtn" class="btn secondary" href="admin.html" hidden>لوحة التحكم</a>
+    <button id="installBtn" class="btn secondary" hidden>تثبيت التطبيق</button>
   </div>
 </header>
 

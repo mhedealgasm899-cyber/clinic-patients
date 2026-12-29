@@ -230,6 +230,7 @@ function renderSubscriptionUi() {
   const text = subscriptionText(accessState);
   $('subscriptionBanner').hidden = !configured || !enteredProfileId;
   $('subscriptionBanner').textContent = text;
+  $('adminBtn').hidden = !(enteredProfileId && accessState && accessState.role === 'admin' && accessState.status === 'active');
   $('subscriptionProfileLine').hidden = !configured;
   $('subscriptionProfileLine').textContent = text + (accessState && accessState.subscription_end && subscriptionDaysLeft(accessState) <= 3650
     ? ' تاريخ الانتهاء: ' + new Date(accessState.subscription_end).toLocaleString('ar')

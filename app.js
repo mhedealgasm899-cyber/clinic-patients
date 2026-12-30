@@ -1403,7 +1403,7 @@ function renderReviews() {
 const cachingImages = new Set();
 async function cachePatientImages(patientId) {
   for (const img of patientImages(patientId)) {
-    if (img.blob || cachingImages.has(img.id)) continue;
+    if ((img.blob && img.blob.type && img.blob.type.startsWith('image/')) || cachingImages.has(img.id)) continue;
     cachingImages.add(img.id);
     try {
       const blob = await imageBlobForReport(img);
@@ -1693,7 +1693,8 @@ function blobToDataUrl(blob) {
   });
 }
 async function imageBlobForReport(img) {
-  if (img.blob) return img.blob;
+  if (img.blob && img.blob.type && img.blob.type.startsWith('image/')) return img.blob;
+  if (img.blob) { delete img.blob; try { await putOne('images', img); } catch (e) {} }
   if (img.fileId && tokenValid()) {
     const res = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(img.fileId) + '?alt=media', {
       headers: { Authorization: 'Bearer ' + accessToken }
@@ -2651,6 +2652,12 @@ $('viewerPrev').addEventListener('click', () => viewerStep(-1));
 $('viewerNext').addEventListener('click', () => viewerStep(1));
 $('viewerZoomIn').addEventListener('click', () => viewerSetZoom(viewerZoom + 0.5));
 $('viewerZoomOut').addEventListener('click', () => viewerSetZoom(viewerZoom - 0.5));
+$('viewerImg').addEventListener('error', async () => {
+  const img = viewerList[viewerIndex];
+  if (img && img.blob) { delete img.blob; try { await putOne('images', img); } catch (e) {} }
+  $('viewerCaption').textContent = 'تعذر عرض الصورة المحفوظة، اضغط ربط Google لجلبها من جديد';
+  $('viewerLogin').hidden = false;
+});
 $('viewerImg').addEventListener('dblclick', () => viewerSetZoom(viewerZoom > 1 ? 1 : 2));
 $('imageViewer').addEventListener('click', (e) => { if (e.target.id === 'viewerStage') closeImageViewer(); });
 document.addEventListener('keydown', (e) => { if (!$('imageViewer').hidden && e.key === 'Escape') closeImageViewer(); });

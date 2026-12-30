@@ -1461,6 +1461,7 @@ async function showViewerImage() {
     if (viewerObjectUrl) URL.revokeObjectURL(viewerObjectUrl);
     viewerObjectUrl = URL.createObjectURL(blob);
     el.src = viewerObjectUrl;
+    $('viewerCaption').textContent = (img.category || 'صورة طبية') + ' · ' + fmtDate(img.imageDate);
   } catch (e) {
     $('viewerCaption').textContent = (img.category || 'صورة طبية') + ' · ' + fmtDate(img.imageDate) + ' — الصورة على Drive وتحتاج ربط Google مرة واحدة لجلبها وحفظها داخل التطبيق';
     $('viewerLogin').hidden = false;
@@ -2702,6 +2703,24 @@ document.addEventListener('keydown', (e) => { if (!$('imageViewer').hidden && e.
   });
 
   let deferredInstall = null;
+  const installSeen = () => localStorage.getItem('clinicInstallNoticeSeen') === '1';
+  const markInstallSeen = () => localStorage.setItem('clinicInstallNoticeSeen', '1');
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+  if (!installSeen() && !isStandalone) $('installNotice').hidden = false;
+  $('installNoticeClose').addEventListener('click', () => { markInstallSeen(); $('installNotice').hidden = true; });
+  $('installNoticeBtn').addEventListener('click', async () => {
+    if (deferredInstall) {
+      deferredInstall.prompt();
+      await deferredInstall.userChoice;
+      deferredInstall = null;
+      markInstallSeen();
+      $('installNotice').hidden = true;
+      $('installBtn').hidden = true;
+    } else {
+      $('installNoticeText').textContent = 'من قائمة المتصفح ⋮ اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».';
+    }
+  });
+  window.addEventListener('appinstalled', () => { markInstallSeen(); $('installNotice').hidden = true; });
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferredInstall = e;

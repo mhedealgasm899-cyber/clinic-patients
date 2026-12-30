@@ -7,7 +7,7 @@
 <title>تطبيق مرضى العيادة</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=40">
+<link rel="stylesheet" href="styles.css?v=42">
 <style>
 .topbar{flex-direction:column!important;align-items:stretch!important}
 .top-actions{display:grid!important;grid-auto-flow:column!important;grid-auto-columns:minmax(0,1fr)!important;gap:5px!important;width:100%!important;flex-wrap:nowrap!important}
@@ -79,6 +79,10 @@
     <button id="cancelAuthBtn" class="btn secondary" type="button" hidden>إلغاء والعودة للتطبيق</button>
   </div>
 </section>
+<div id="installNotice" class="install-notice" hidden>
+  <div><b>ثبّت تطبيق مرضى العيادة على هاتفك</b><br><span id="installNoticeText">التثبيت يجعله يفتح من أيقونته مثل أي تطبيق، ويعمل دون إنترنت بعد أول دخول.</span></div>
+  <div class="row"><button id="installNoticeBtn" class="btn" type="button">تثبيت الآن</button><button id="installNoticeClose" class="btn secondary" type="button">لاحقاً</button></div>
+</div>
 <header class="topbar">
   <div>
     <h1 id="doctorTitle">تطبيق مرضى العيادة</h1>
@@ -341,7 +345,7 @@
 </section>
 
 <footer id="footerLine" class="hint center">بيانات كل دكتور في حساب Google الخاص به فقط. لا تشارك مجلد التطبيق علناً.</footer>
-<script src="pdf-libs.js?v=40"></script>
-<script src="app.js?v=40"></script>
+<script src="pdf-libs.js?v=42"></script>
+<script src="app.js?v=42"></script>
 </body>
 </html>

@@ -1453,6 +1453,8 @@ async function showViewerImage() {
   $('viewerCaption').textContent = (img.category || 'صورة طبية') + ' · ' + fmtDate(img.imageDate);
   $('viewerCount').textContent = (viewerIndex + 1) + ' / ' + viewerList.length;
   el.removeAttribute('src');
+  $('viewerLogin').hidden = true;
+  $('viewerCaption').textContent += ' — جارٍ تحميل الصورة…';
   try {
     const blob = await imageBlobForReport(img);
     if (!img.blob) { img.blob = blob; try { await putOne('images', img); } catch (e) {} }
@@ -1460,8 +1462,8 @@ async function showViewerImage() {
     viewerObjectUrl = URL.createObjectURL(blob);
     el.src = viewerObjectUrl;
   } catch (e) {
-    if (img.thumbnailLink) el.src = img.thumbnailLink.replace(/=s\d+$/, '=s1600');
-    else $('viewerCaption').textContent += ' — تعذر تحميل الصورة، تحتاج إنترنت وربط Google';
+    $('viewerCaption').textContent = (img.category || 'صورة طبية') + ' · ' + fmtDate(img.imageDate) + ' — الصورة على Drive وتحتاج ربط Google مرة واحدة لجلبها وحفظها داخل التطبيق';
+    $('viewerLogin').hidden = false;
   }
 }
 function openImageViewer(patientId, imageId) {
@@ -1696,7 +1698,7 @@ async function imageBlobForReport(img) {
     const res = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(img.fileId) + '?alt=media', {
       headers: { Authorization: 'Bearer ' + accessToken }
     });
-    if (res.ok) return await res.blob();
+    if (res.ok) { const b = await res.blob(); if (b.type.startsWith('image/')) return b; }
   }
   if (img.thumbnailLink) {
     const res = await fetch(img.thumbnailLink);
@@ -2555,6 +2557,8 @@ function initTokenClient() {
       driveCtx = null;
       refreshStatus();
       syncNow();
+      if (!$('imageViewer').hidden) showViewerImage();
+      if (currentPatientId) cachePatientImages(currentPatientId);
     }
   });
   tokenClientProfileId = currentProfileId;
@@ -2642,6 +2646,7 @@ function bind() {
   $('searchInput').addEventListener('input', renderList);
   $('addPatientBtn').addEventListener('click', () => openForm(null));
 $('viewerClose').addEventListener('click', closeImageViewer);
+$('viewerLogin').addEventListener('click', () => requestLogin());
 $('viewerPrev').addEventListener('click', () => viewerStep(-1));
 $('viewerNext').addEventListener('click', () => viewerStep(1));
 $('viewerZoomIn').addEventListener('click', () => viewerSetZoom(viewerZoom + 0.5));

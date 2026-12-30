@@ -149,7 +149,7 @@ body{background:#f3f8f6}
 
 /* عارض الصور داخل التطبيق */
 .image-card{cursor:pointer}
-.image-viewer{position:fixed;inset:0;z-index:80;background:rgba(5,20,18,.96);display:flex;flex-direction:column;color:#fff}
+.image-viewer{position:fixed;inset:0;z-index:80;background:#051412;display:flex;flex-direction:column;color:#fff}
 .viewer-bar,.viewer-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px}
 .viewer-btn{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:12px;padding:9px 16px;font-size:16px;font-family:inherit;cursor:pointer}
 .viewer-tools{display:flex;gap:8px}

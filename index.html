@@ -7,7 +7,7 @@
 <title>تطبيق مرضى العيادة</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=42">
+<link rel="stylesheet" href="styles.css?v=43">
 <style>
 .topbar{flex-direction:column!important;align-items:stretch!important}
 .top-actions{display:grid!important;grid-auto-flow:column!important;grid-auto-columns:minmax(0,1fr)!important;gap:5px!important;width:100%!important;flex-wrap:nowrap!important}
@@ -323,7 +323,7 @@
       <button id="viewerZoomIn" class="viewer-btn" type="button">+</button>
     </span>
   </div>
-  <div id="viewerStage" class="viewer-stage"><img id="viewerImg" alt="صورة طبية"></div>
+  <div id="viewerStage" class="viewer-stage"><div id="viewerProgress" class="viewer-progress" hidden>0%</div><img id="viewerImg" alt=""></div>
   <div class="viewer-nav">
     <button id="viewerPrev" class="viewer-btn" type="button">‹ السابقة</button>
     <span id="viewerCount"></span>
@@ -345,7 +345,7 @@
 </section>
 
 <footer id="footerLine" class="hint center">بيانات كل دكتور في حساب Google الخاص به فقط. لا تشارك مجلد التطبيق علناً.</footer>
-<script src="pdf-libs.js?v=42"></script>
-<script src="app.js?v=42"></script>
+<script src="pdf-libs.js?v=43"></script>
+<script src="app.js?v=43"></script>
 </body>
 </html>

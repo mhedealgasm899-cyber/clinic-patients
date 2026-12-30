@@ -1406,7 +1406,7 @@ async function cachePatientImages(patientId) {
     if ((img.blob && img.blob.type && img.blob.type.startsWith('image/')) || cachingImages.has(img.id)) continue;
     cachingImages.add(img.id);
     try {
-      const blob = await imageBlobForReport(img);
+      const blob = await imageBlobForReport(img, (pct) => { progressEl.textContent = pct + '%'; });
       img.blob = blob;
       await putOne('images', img);
       if (currentPatientId === patientId) renderImages(patientId);
@@ -1453,16 +1453,22 @@ async function showViewerImage() {
   $('viewerCaption').textContent = (img.category || 'صورة طبية') + ' · ' + fmtDate(img.imageDate);
   $('viewerCount').textContent = (viewerIndex + 1) + ' / ' + viewerList.length;
   el.removeAttribute('src');
+  el.style.visibility = 'hidden';
   $('viewerLogin').hidden = true;
-  $('viewerCaption').textContent += ' — جارٍ تحميل الصورة…';
+  const progressEl = $('viewerProgress');
+  progressEl.hidden = false;
+  progressEl.textContent = img.blob ? '100%' : '0%';
   try {
-    const blob = await imageBlobForReport(img);
+    const blob = await imageBlobForReport(img, (pct) => { progressEl.textContent = pct + '%'; });
     if (!img.blob) { img.blob = blob; try { await putOne('images', img); } catch (e) {} }
     if (viewerObjectUrl) URL.revokeObjectURL(viewerObjectUrl);
     viewerObjectUrl = URL.createObjectURL(blob);
     el.src = viewerObjectUrl;
     $('viewerCaption').textContent = (img.category || 'صورة طبية') + ' · ' + fmtDate(img.imageDate);
+    el.onload = () => { progressEl.hidden = true; el.style.visibility = 'visible'; };
+    if (el.complete && el.naturalWidth) { progressEl.hidden = true; el.style.visibility = 'visible'; }
   } catch (e) {
+    progressEl.hidden = true;
     $('viewerCaption').textContent = (img.category || 'صورة طبية') + ' · ' + fmtDate(img.imageDate) + ' — الصورة على Drive وتحتاج ربط Google مرة واحدة لجلبها وحفظها داخل التطبيق';
     $('viewerLogin').hidden = false;
   }
@@ -1693,14 +1699,34 @@ function blobToDataUrl(blob) {
     reader.readAsDataURL(blob);
   });
 }
-async function imageBlobForReport(img) {
+async function fetchBlobWithProgress(url, options, onProgress) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  try {
+    const res = await fetch(url, { ...(options || {}), signal: controller.signal });
+    if (!res.ok) return null;
+    const total = Number(res.headers.get('content-length') || 0);
+    if (!res.body || !total) { const b = await res.blob(); if (onProgress) onProgress(100); return b; }
+    const reader = res.body.getReader();
+    const chunks = []; let received = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value); received += value.length;
+      if (onProgress) onProgress(Math.min(99, Math.round(received / total * 100)));
+    }
+    if (onProgress) onProgress(100);
+    return new Blob(chunks, { type: res.headers.get('content-type') || 'image/jpeg' });
+  } finally { clearTimeout(timer); }
+}
+async function imageBlobForReport(img, onProgress) {
   if (img.blob && img.blob.type && img.blob.type.startsWith('image/')) return img.blob;
   if (img.blob) { delete img.blob; try { await putOne('images', img); } catch (e) {} }
   if (img.fileId && tokenValid()) {
-    const res = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(img.fileId) + '?alt=media', {
+    const b = await fetchBlobWithProgress('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(img.fileId) + '?alt=media', {
       headers: { Authorization: 'Bearer ' + accessToken }
-    });
-    if (res.ok) { const b = await res.blob(); if (b.type.startsWith('image/')) return b; }
+    }, onProgress);
+    if (b && b.type.startsWith('image/')) return b;
   }
   if (img.thumbnailLink) {
     const res = await fetch(img.thumbnailLink);

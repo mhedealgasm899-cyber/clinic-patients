@@ -118,3 +118,41 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}.whatsapp-btn{
 .main-nav{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .main-nav .btn{width:100%;height:52px}
 #navNotificationsBtn,#navProfileBtn{display:none!important}
+
+/* واجهة مثل إعلان التطبيق */
+body{background:#f3f8f6}
+.topbar{background:linear-gradient(135deg,#084f47,#0b6e63);border-radius:0 0 22px 22px;box-shadow:0 8px 24px rgba(8,79,71,.22)}
+.topbar h1{font-size:20px}
+.top-actions .btn{border-radius:14px;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.25)}
+.top-actions .btn.secondary{background:rgba(255,255,255,.14);color:#fff}
+.dashboard-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:6px 0 14px}
+.stat-card{background:#fff;border:1px solid #e2eeea;border-radius:18px;padding:14px 8px;text-align:center;box-shadow:0 6px 18px rgba(8,79,71,.08);display:flex;flex-direction:column;gap:2px;font-size:13px;color:#40534f}
+.stat-card b{font-size:26px;color:#084f47;line-height:1.15}
+.stat-card small{color:#7a8b87}
+.stat-icon{font-size:22px}
+.section-head{display:flex;justify-content:space-between;align-items:center;margin:8px 2px}
+.section-head h2{margin:0;font-size:19px;color:#123b36}
+.section-head span{color:#0b6e63;font-size:14px;font-weight:700}
+.toolbar{border-radius:18px;box-shadow:0 6px 18px rgba(8,79,71,.07)}
+.toolbar input{border-radius:14px;background:#f7fbfa}
+.patient-list{display:flex;flex-direction:column;gap:10px}
+.patient-card{display:flex;align-items:center;gap:12px;border-radius:18px;padding:13px 14px;box-shadow:0 6px 18px rgba(8,79,71,.07);border-color:#e2eeea}
+.patient-avatar{width:52px;height:52px;flex:0 0 52px;border-radius:50%;background:linear-gradient(135deg,#dff3ee,#bfe6da);color:#084f47;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800}
+.patient-main{flex:1;min-width:0}
+.patient-main h3{margin:0;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.patient-sub{color:#687a76;font-size:13px}
+.patient-arrow{color:#9db3ae;font-size:26px}
+.card{border-radius:18px}
+.main-nav{position:sticky;bottom:10px;z-index:6;background:rgba(255,255,255,.96);border:1px solid #e2eeea;border-radius:20px;padding:8px;box-shadow:0 10px 28px rgba(8,79,71,.16)}
+.main-nav .btn{border-radius:15px}
+@media(max-width:480px){.stat-card{font-size:12px;padding:11px 4px}.stat-card b{font-size:22px}.patient-avatar{width:46px;height:46px;flex-basis:46px}}
+
+/* عارض الصور داخل التطبيق */
+.image-card{cursor:pointer}
+.image-viewer{position:fixed;inset:0;z-index:80;background:rgba(5,20,18,.96);display:flex;flex-direction:column;color:#fff}
+.viewer-bar,.viewer-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px}
+.viewer-btn{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:12px;padding:9px 16px;font-size:16px;font-family:inherit;cursor:pointer}
+.viewer-tools{display:flex;gap:8px}
+#viewerCaption{font-weight:700;text-align:center;flex:1}
+.viewer-stage{flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;padding:6px}
+#viewerImg{max-width:100%;max-height:100%;object-fit:contain;transition:transform .2s;transform-origin:center}

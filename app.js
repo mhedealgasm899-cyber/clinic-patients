@@ -1220,18 +1220,24 @@ function renderList() {
     .filter((p) => !Number(p.deleted))
     .filter((p) => !qRaw || (p.name || '').toLowerCase().includes(q) || (qDigits && phoneDigits(p.phone).includes(qDigits)))
     .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  const allPatients = patients.filter((p) => !Number(p.deleted));
+  const today = new Date().toISOString().slice(0, 10);
+  const todayCount = allPatients.filter((p) => p.firstReviewDate === today).length + visits.filter((v) => !Number(v.deleted) && v.nextReviewDate === today).length;
+  if ($('statPatients')) $('statPatients').textContent = allPatients.length;
+  if ($('statToday')) $('statToday').textContent = todayCount;
+  if ($('statImages')) $('statImages').textContent = images.filter((img) => !Number(img.deleted)).length;
   $('emptyLine').hidden = list.length > 0;
   $('patientList').innerHTML = list.map((p) => {
     const count = patientImages(p.id).length;
     const badge = (p.sharedSheetId ? '<span class="badge ok">نسخة من زميل</span>' : '') + (patientPending(p.id) ? '<span class="badge">بانتظار المزامنة</span>' : '<span class="badge ok">مزامَن</span>');
+    const initial = (p.name || '؟').trim().charAt(0);
+    const pill = p.firstReviewDate && p.firstReviewDate >= today ? '<span class="status-pill ok">مراجعة</span>' : '<span class="status-pill">متابعة</span>';
     return '<div class="patient-card" data-open="' + esc(p.id) + '" role="button" tabindex="0">' +
-      '<h3>' + esc(p.name) + badge + '</h3>' +
-      '<div>العمر: ' + esc(displayAge(p)) + '</div>' +
-      (p.phone ? '<div>الهاتف: <span dir="ltr">' + esc(p.phone) + '</span> ' + phoneButtons(p.phone) + '</div>' : '') +
-      '<div>أول دخول: ' + esc(fmtDate(p.firstVisitDate)) + '</div>' +
-      '<div>المراجعة الأولى: ' + esc(fmtDate(p.firstReviewDate)) + '</div>' +
-      '<div>الزيارات: ' + patientVisits(p.id).length + ' · الصور: ' + count + '</div>' +
-      '</div>';
+      '<div class="patient-avatar">' + esc(initial) + '</div>' +
+      '<div class="patient-main"><h3>' + esc(p.name) + '</h3>' +
+      '<div class="patient-sub">' + esc(displayAge(p)) + (p.phone ? ' · <span dir="ltr">' + esc(p.phone) + '</span>' : '') + '</div>' +
+      '<div class="patient-sub">الزيارات: ' + patientVisits(p.id).length + ' · الصور: ' + count + badge + '</div></div>' +
+      pill + '<span class="patient-arrow">‹</span></div>';
   }).join('');
   document.querySelectorAll('[data-open]').forEach((el) => {
     el.addEventListener('click', (e) => { if (!e.target.closest('a')) openPatient(el.dataset.open); });
@@ -1393,12 +1399,28 @@ function renderReviews() {
 }
 
 /* ---------- الصور ---------- */
+
+const cachingImages = new Set();
+async function cachePatientImages(patientId) {
+  for (const img of patientImages(patientId)) {
+    if (img.blob || cachingImages.has(img.id)) continue;
+    cachingImages.add(img.id);
+    try {
+      const blob = await imageBlobForReport(img);
+      img.blob = blob;
+      await putOne('images', img);
+      if (currentPatientId === patientId) renderImages(patientId);
+    } catch (e) { /* تبقى الصورة على Drive وتُجلب عند فتحها */ }
+    cachingImages.delete(img.id);
+  }
+}
+
 function renderImages(patientId) {
   const list = patientImages(patientId);
   $('imageGrid').innerHTML = list.length ? list.map((i) => {
     const pending = !i.fileId;
     const thumb = i.blob ? URL.createObjectURL(i.blob) : (i.thumbnailLink || '');
-    return '<div class="image-card">' +
+    return '<div class="image-card" data-view-image="' + esc(i.id) + '">' +
       (thumb ? '<img alt="' + esc(i.fileName) + '" src="' + esc(thumb) + '" loading="lazy" onerror="this.style.display=\'none\'">' : '') +
       '<div class="meta"><b>' + esc(i.category || 'أخرى') + '</b>' + (pending ? '<span class="badge">بانتظار الرفع</span>' : '') +
       '<div>' + esc(fmtDate(i.imageDate)) + '</div>' +
@@ -1410,7 +1432,58 @@ function renderImages(patientId) {
       '</div></div></div>';
   }).join('') : '<p class="hint">لا صور لهذا المريض بعد.</p>';
   document.querySelectorAll('[data-del-image]').forEach((el) =>
-    el.addEventListener('click', () => deleteImage(el.dataset.delImage)));
+    el.addEventListener('click', (e) => { e.stopPropagation(); deleteImage(el.dataset.delImage); }));
+  document.querySelectorAll('[data-view-image]').forEach((el) =>
+    el.addEventListener('click', (e) => { if (!e.target.closest('a,button')) openImageViewer(patientId, el.dataset.viewImage); }));
+  cachePatientImages(patientId);
+}
+
+
+/* ---------- عارض الصور داخل التطبيق ---------- */
+let viewerList = [];
+let viewerIndex = 0;
+let viewerZoom = 1;
+let viewerObjectUrl = '';
+async function showViewerImage() {
+  const img = viewerList[viewerIndex];
+  if (!img) return;
+  viewerZoom = 1;
+  const el = $('viewerImg');
+  el.style.transform = 'scale(1)';
+  $('viewerCaption').textContent = (img.category || 'صورة طبية') + ' · ' + fmtDate(img.imageDate);
+  $('viewerCount').textContent = (viewerIndex + 1) + ' / ' + viewerList.length;
+  el.removeAttribute('src');
+  try {
+    const blob = await imageBlobForReport(img);
+    if (!img.blob) { img.blob = blob; try { await putOne('images', img); } catch (e) {} }
+    if (viewerObjectUrl) URL.revokeObjectURL(viewerObjectUrl);
+    viewerObjectUrl = URL.createObjectURL(blob);
+    el.src = viewerObjectUrl;
+  } catch (e) {
+    if (img.thumbnailLink) el.src = img.thumbnailLink.replace(/=s\d+$/, '=s1600');
+    else $('viewerCaption').textContent += ' — تعذر تحميل الصورة، تحتاج إنترنت وربط Google';
+  }
+}
+function openImageViewer(patientId, imageId) {
+  viewerList = patientImages(patientId);
+  viewerIndex = Math.max(0, viewerList.findIndex((i) => i.id === imageId));
+  $('imageViewer').hidden = false;
+  document.body.style.overflow = 'hidden';
+  showViewerImage();
+}
+function closeImageViewer() {
+  $('imageViewer').hidden = true;
+  document.body.style.overflow = '';
+  if (viewerObjectUrl) { URL.revokeObjectURL(viewerObjectUrl); viewerObjectUrl = ''; }
+}
+function viewerStep(dir) {
+  if (!viewerList.length) return;
+  viewerIndex = (viewerIndex + dir + viewerList.length) % viewerList.length;
+  showViewerImage();
+}
+function viewerSetZoom(z) {
+  viewerZoom = Math.min(4, Math.max(1, z));
+  $('viewerImg').style.transform = 'scale(' + viewerZoom + ')';
 }
 
 function openForm(p) {
@@ -2568,6 +2641,14 @@ function bind() {
   $('lockExitBtn').addEventListener('click', exitAccount);
   $('searchInput').addEventListener('input', renderList);
   $('addPatientBtn').addEventListener('click', () => openForm(null));
+$('viewerClose').addEventListener('click', closeImageViewer);
+$('viewerPrev').addEventListener('click', () => viewerStep(-1));
+$('viewerNext').addEventListener('click', () => viewerStep(1));
+$('viewerZoomIn').addEventListener('click', () => viewerSetZoom(viewerZoom + 0.5));
+$('viewerZoomOut').addEventListener('click', () => viewerSetZoom(viewerZoom - 0.5));
+$('viewerImg').addEventListener('dblclick', () => viewerSetZoom(viewerZoom > 1 ? 1 : 2));
+$('imageViewer').addEventListener('click', (e) => { if (e.target.id === 'viewerStage') closeImageViewer(); });
+document.addEventListener('keydown', (e) => { if (!$('imageViewer').hidden && e.key === 'Escape') closeImageViewer(); });
   $('backBtn').addEventListener('click', () => { currentPatientId = null; renderList(); show('list'); });
   $('patientForm').addEventListener('submit', savePatient);
   $('cancelFormBtn').addEventListener('click', () => { if (currentPatientId) { renderDetail(); show('detail'); } else show('list'); });

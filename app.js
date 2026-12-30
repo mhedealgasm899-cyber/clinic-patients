@@ -1196,7 +1196,11 @@ async function exitAccount() {
 
 /* ---------- الواجهة: المرضى ---------- */
 let currentView = 'list';
-function show(view) {
+let navReady = false;
+function show(view, push = true) {
+  if (push && navReady && view !== currentView) {
+    history.pushState({ view, patientId: currentPatientId || '' }, '');
+  }
   currentView = view;
   $('settingsPanel').hidden = view !== 'profile';
   $('listView').hidden = view !== 'list';
@@ -1212,6 +1216,15 @@ function show(view) {
   $('settingsBtn').className = 'btn' + (view === 'profile' ? '' : ' secondary');
   $('homeBtn').className = 'btn' + (view === 'list' ? '' : ' secondary');
 }
+window.addEventListener('popstate', (e) => {
+  if (!$('imageViewer').hidden) { closeImageViewer(); history.pushState({ view: currentView, patientId: currentPatientId || '' }, ''); return; }
+  const state = e.state || { view: 'list' };
+  if (state.patientId) currentPatientId = state.patientId;
+  if (state.view === 'detail') renderDetail();
+  if (state.view === 'list') renderList();
+  if (state.view === 'reviews') renderReviews();
+  show(state.view || 'list', false);
+});
 function renderList() {
   const qRaw = $('searchInput').value.trim();
   const q = qRaw.toLowerCase();
@@ -2768,6 +2781,8 @@ document.addEventListener('keydown', (e) => { if (!$('imageViewer').hidden && e.
 }
 
 async function initApp() {
+  history.replaceState({ view: 'list', patientId: '' }, '');
+  navReady = true;
   bind();
   renderPricing();
   if (supabaseConfigured() && enteredProfileId && isSupabaseProfileId(enteredProfileId)) {

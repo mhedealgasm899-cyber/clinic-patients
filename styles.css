@@ -162,3 +162,9 @@ body{background:#f3f8f6}
 
 .viewer-progress{position:absolute;font-size:44px;font-weight:800;color:#7fd8c3}
 .viewer-stage{position:relative}
+
+/* إصلاح تداخل الواجهة أثناء التمرير والتنقل */
+.topbar{position:static}
+.main-nav{position:static;margin-bottom:14px}
+body{overflow-x:hidden}
+.patient-card,.stat-card,.card{transform:none}
